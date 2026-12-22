@@ -1,4 +1,10 @@
-import { MOLT_PERKS, MOLT_THRESHOLD, TURTLE_SPECIES, UPGRADES } from '../data/gameConfig.js';
+import {
+  MOLT_PERKS,
+  MOLT_THRESHOLD,
+  TURTLE_SPECIES,
+  TURTLE_UPGRADES,
+  UPGRADES,
+} from '../data/gameConfig.js';
 import {
   calculateMoltReward,
   getFeverMultiplier,
@@ -7,10 +13,20 @@ import {
   getNextPondTier,
   getPondTier,
   getTurtleCost,
+  getTurtleUpgradeCost,
   getUpgradeCost,
 } from '../engine/economy.js';
 import { formatInteger, formatMultiplier, formatNumber } from '../engine/format.js';
 import { getRollingPearlsPerSec } from '../engine/simulation.js';
+
+const TAB_TITLES = {
+  turtles: '亀を呼ぶ',
+  turtleUpgrades: '亀を強化',
+  upgrades: '池を強化',
+  molt: '甲羅脱皮（転生）',
+};
+
+const TAB_ORDER = ['turtles', 'turtleUpgrades', 'upgrades', 'molt'];
 
 export function createHud(callbacks) {
   const els = {
@@ -24,26 +40,65 @@ export function createHud(callbacks) {
     feverFill: document.getElementById('fever-fill'),
     feverLabel: document.getElementById('fever-label'),
     feverBox: document.getElementById('fever-box'),
+    drawer: document.getElementById('shop-drawer'),
+    drawerTitle: document.getElementById('drawer-title'),
+    closeDrawerBtn: document.getElementById('btn-close-drawer'),
     shopList: document.getElementById('shop-list'),
-    tabButtons: Array.from(document.querySelectorAll('.tab-btn')),
+    dockButtons: Array.from(document.querySelectorAll('.dock-btn')),
+    badges: {
+      turtles: document.querySelector('[data-badge="turtles"]'),
+      turtleUpgrades: document.querySelector('[data-badge="turtleUpgrades"]'),
+      upgrades: document.querySelector('[data-badge="upgrades"]'),
+      molt: document.querySelector('[data-badge="molt"]'),
+    },
     muteBtn: document.getElementById('btn-mute'),
-    moltBtn: document.getElementById('btn-molt'),
     resetBtn: document.getElementById('btn-reset'),
     toast: document.getElementById('toast-banner'),
   };
 
-  let activeTab = 'turtles';
+  // Start closed so the full-screen pond is unobstructed immediately
+  let openTab = null;
 
-  els.tabButtons.forEach((btn) => {
+  function setOpenTab(nextTab) {
+    openTab = nextTab;
+    const isOpen = openTab !== null;
+    els.drawer.hidden = !isOpen;
+    if (isOpen) {
+      els.drawerTitle.textContent = TAB_TITLES[openTab] || '';
+    }
+    els.dockButtons.forEach((b) => {
+      b.classList.toggle('active', b.dataset.tab === openTab);
+    });
+    callbacks.onTabChange();
+  }
+
+  els.dockButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
-      activeTab = btn.dataset.tab || 'turtles';
-      els.tabButtons.forEach((b) => b.classList.toggle('active', b === btn));
-      callbacks.onTabChange();
+      const tab = btn.dataset.tab || 'turtles';
+      setOpenTab(openTab === tab ? null : tab);
     });
   });
 
+  if (els.closeDrawerBtn) {
+    els.closeDrawerBtn.addEventListener('click', () => setOpenTab(null));
+  }
+
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && openTab !== null) {
+      setOpenTab(null);
+    } else if (ev.key === 'Tab') {
+      ev.preventDefault();
+      if (openTab === null) {
+        setOpenTab(TAB_ORDER[0]);
+      } else {
+        const idx = TAB_ORDER.indexOf(openTab);
+        const nextIdx = (idx + 1) % TAB_ORDER.length;
+        setOpenTab(TAB_ORDER[nextIdx]);
+      }
+    }
+  });
+
   els.muteBtn.addEventListener('click', () => callbacks.onToggleMute());
-  els.moltBtn.addEventListener('click', () => callbacks.onMoltClick());
   if (els.resetBtn) {
     els.resetBtn.addEventListener('click', () => callbacks.onResetClick());
   }
@@ -53,13 +108,40 @@ export function createHud(callbacks) {
     els.toast.classList.add('visible');
     window.setTimeout(() => {
       els.toast.classList.remove('visible');
-    }, 4500);
+    }, 4200);
+  }
+
+  function updateBadges(sim) {
+    const canBuyTurtle = TURTLE_SPECIES.some((spec) => {
+      const count = sim.turtleCounts[spec.id] || 0;
+      return count < spec.maxCount && sim.pearls >= getTurtleCost(spec.id, count);
+    });
+    const canBuyTurtleUpgrade = TURTLE_UPGRADES.some((upg) => {
+      const lvl = sim.turtleUpgrades[upg.id] || 0;
+      return lvl < upg.maxLevel && sim.pearls >= getTurtleUpgradeCost(upg.id, lvl);
+    });
+    const canBuyUpgrade = UPGRADES.some((upg) => {
+      const lvl = sim.upgrades[upg.id] || 0;
+      return lvl < upg.maxLevel && sim.pearls >= getUpgradeCost(upg.id, lvl);
+    });
+    const canMoltOrPerk =
+      calculateMoltReward(sim.runPearls) > 0 ||
+      MOLT_PERKS.some((perk) => {
+        const lvl = sim.moltPerks[perk.id] || 0;
+        return lvl < perk.maxLevel && sim.ancientScales >= getMoltPerkCost(perk.id, lvl);
+      });
+
+    els.badges.turtles?.classList.toggle('visible', canBuyTurtle);
+    els.badges.turtleUpgrades?.classList.toggle('visible', canBuyTurtleUpgrade);
+    els.badges.upgrades?.classList.toggle('visible', canBuyUpgrade);
+    els.badges.molt?.classList.toggle('visible', canMoltOrPerk);
   }
 
   function renderShop(sim) {
+    if (openTab === null) return;
     els.shopList.innerHTML = '';
 
-    if (activeTab === 'turtles') {
+    if (openTab === 'turtles') {
       for (const spec of TURTLE_SPECIES) {
         const count = sim.turtleCounts[spec.id] || 0;
         const isMax = count >= spec.maxCount;
@@ -90,7 +172,36 @@ export function createHud(callbacks) {
       return;
     }
 
-    if (activeTab === 'upgrades') {
+    if (openTab === 'turtleUpgrades') {
+      for (const upg of TURTLE_UPGRADES) {
+        const level = sim.turtleUpgrades[upg.id] || 0;
+        const isMax = level >= upg.maxLevel;
+        const cost = getTurtleUpgradeCost(upg.id, level);
+        const canBuy = !isMax && sim.pearls >= cost;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `shop-card ${canBuy ? 'affordable' : ''} ${isMax ? 'maxed' : ''}`;
+        btn.disabled = !canBuy;
+        btn.innerHTML = `
+          <div class="card-top">
+            <div class="card-title-wrap">
+              <div class="card-name">${upg.name}</div>
+              <div class="card-desc">${upg.desc}</div>
+            </div>
+            <div class="card-count">Lv.${level}/${upg.maxLevel}</div>
+          </div>
+          <div class="card-bottom">
+            <span class="card-cost">${isMax ? 'MAX' : `真珠 ${formatNumber(cost)}`}</span>
+          </div>
+        `;
+        btn.addEventListener('click', () => callbacks.onBuyTurtleUpgrade(upg.id));
+        els.shopList.appendChild(btn);
+      }
+      return;
+    }
+
+    if (openTab === 'upgrades') {
       for (const upg of UPGRADES) {
         const level = sim.upgrades[upg.id] || 0;
         const isMax = level >= upg.maxLevel;
@@ -119,7 +230,6 @@ export function createHud(callbacks) {
       return;
     }
 
-    // Molt / Prestige tab
     const reward = calculateMoltReward(sim.runPearls);
     const header = document.createElement('div');
     header.className = 'molt-summary';
@@ -182,7 +292,7 @@ export function createHud(callbacks) {
       const span = Math.max(1, nextTier.minLifetimePearls - tier.minLifetimePearls);
       const pct = Math.min(100, Math.max(0, ((sim.lifetimePearls - tier.minLifetimePearls) / span) * 100));
       els.tierProgress.style.width = `${pct.toFixed(1)}%`;
-      els.tierProgressLabel.textContent = `次の進化「${nextTier.name}」まで ${formatNumber(Math.max(0, nextTier.minLifetimePearls - sim.lifetimePearls))}`;
+      els.tierProgressLabel.textContent = `次「${nextTier.name}」まで ${formatNumber(Math.max(0, nextTier.minLifetimePearls - sim.lifetimePearls))}`;
     } else {
       els.tierProgress.style.width = '100%';
       els.tierProgressLabel.textContent = '最終進化「銀河の泉」到達！';
@@ -198,12 +308,10 @@ export function createHud(callbacks) {
       els.feverLabel.textContent = `甲羅フィーバー ${Math.floor(sim.feverCharge)}%`;
     }
 
-    const moltReward = calculateMoltReward(sim.runPearls);
-    els.moltBtn.classList.toggle('ready', moltReward > 0);
-    els.moltBtn.textContent = moltReward > 0 ? `脱皮 +${formatInteger(moltReward)}` : '脱皮';
     els.muteBtn.textContent = sim.muted ? '音OFF' : '音ON';
+    updateBadges(sim);
 
-    if (forceShopRebuild) {
+    if (forceShopRebuild && openTab !== null) {
       renderShop(sim);
     }
   }

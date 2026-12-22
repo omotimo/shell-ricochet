@@ -5,6 +5,7 @@ import {
   MOLT_THRESHOLD,
   POND_TIERS,
   TURTLE_SPECIES,
+  TURTLE_UPGRADES,
   UPGRADES,
 } from '../data/gameConfig.js';
 
@@ -15,6 +16,10 @@ export function sanitizeNonNegative(value, fallback = 0) {
 
 export function getSpeciesById(id) {
   return TURTLE_SPECIES.find((s) => s.id === id) || null;
+}
+
+export function getTurtleUpgradeById(id) {
+  return TURTLE_UPGRADES.find((u) => u.id === id) || null;
 }
 
 export function getUpgradeById(id) {
@@ -30,6 +35,13 @@ export function getTurtleCost(speciesId, ownedCount) {
   if (!spec) return Infinity;
   const count = Math.max(0, Math.floor(sanitizeNonNegative(ownedCount)));
   return Math.floor(spec.baseCost * spec.costGrowth ** count);
+}
+
+export function getTurtleUpgradeCost(upgradeId, currentLevel) {
+  const upg = getTurtleUpgradeById(upgradeId);
+  if (!upg) return Infinity;
+  const lvl = Math.max(0, Math.floor(sanitizeNonNegative(currentLevel)));
+  return Math.floor(upg.baseCost * upg.costGrowth ** lvl);
 }
 
 export function getUpgradeCost(upgradeId, currentLevel) {
@@ -54,7 +66,22 @@ export function getGlobalScaleMultiplier(ancientScales) {
 export function getGemBaseValue(state) {
   const gemLvl = sanitizeNonNegative(state.upgrades.gemValue);
   const scaleMult = getGlobalScaleMultiplier(state.ancientScales);
-  return 3 * 1.32 ** gemLvl * scaleMult;
+  return 3 * 1.3 ** gemLvl * scaleMult;
+}
+
+export function getTurtleValueMultiplier(state) {
+  const lvl = sanitizeNonNegative(state.turtleUpgrades?.turtleValue);
+  return 1 + lvl * 0.22;
+}
+
+export function getTurtleSizeMultiplier(state) {
+  const lvl = sanitizeNonNegative(state.turtleUpgrades?.turtleSize);
+  return 1 + lvl * 0.05;
+}
+
+export function getHyperDuration(state) {
+  const lvl = sanitizeNonNegative(state.turtleUpgrades?.turtleHyper);
+  return 4.0 + lvl * 0.4;
 }
 
 export function getResonanceRadius(state) {
@@ -81,7 +108,8 @@ export function getFeverMultiplier(state) {
 
 export function getSpeedMultiplier(state) {
   const perkLvl = sanitizeNonNegative(state.moltPerks.moltSpeed);
-  return 1 + perkLvl * 0.15;
+  const trainLvl = sanitizeNonNegative(state.turtleUpgrades?.turtleSpeed);
+  return (1 + perkLvl * 0.15) * (1 + trainLvl * 0.08);
 }
 
 export function getPulseRadius(state) {
@@ -121,10 +149,6 @@ export function getNextPondTier(lifetimePearls) {
   return POND_TIERS.find((tier) => tier.minLifetimePearls > total) || null;
 }
 
-/**
- * Cube-root prestige scaling prevents runaway prestige currency explosions.
- * 250K -> 1, 2M -> 2, 6.75M -> 3, 250M -> 10, 250B -> 100.
- */
 export function calculateMoltReward(runPearls) {
   const total = sanitizeNonNegative(runPearls);
   if (total < MOLT_THRESHOLD) return 0;
@@ -132,7 +156,7 @@ export function calculateMoltReward(runPearls) {
 }
 
 export function estimateIdleRatePerSec(state) {
-  const gemBase = getGemBaseValue(state);
+  const gemBase = getGemBaseValue(state) * getTurtleValueMultiplier(state);
   let turtleScore = 0;
   for (const spec of TURTLE_SPECIES) {
     const count = sanitizeNonNegative(state.turtleCounts[spec.id]);

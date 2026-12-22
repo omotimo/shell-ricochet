@@ -11,6 +11,7 @@ import {
   getFeverMultiplier,
   getGemBaseValue,
   getGoldenGemChance,
+  getHyperDuration,
   getMaxGems,
   getMoltPerkById,
   getMoltPerkCost,
@@ -20,6 +21,10 @@ import {
   getSpeciesById,
   getSpeedMultiplier,
   getTurtleCost,
+  getTurtleSizeMultiplier,
+  getTurtleUpgradeById,
+  getTurtleUpgradeCost,
+  getTurtleValueMultiplier,
   getUpgradeById,
   getUpgradeCost,
   sanitizeNonNegative,
@@ -49,15 +54,17 @@ export function createDeterministicRng(seed = 1337) {
 }
 
 export function createGameSimulation(initialPersistent = null, rng = Math.random) {
+  const base = createInitialPersistentState();
   const persistent = initialPersistent
     ? {
-        ...createInitialPersistentState(),
+        ...base,
         ...initialPersistent,
-        turtleCounts: { ...createInitialPersistentState().turtleCounts, ...initialPersistent.turtleCounts },
-        upgrades: { ...createInitialPersistentState().upgrades, ...initialPersistent.upgrades },
-        moltPerks: { ...createInitialPersistentState().moltPerks, ...initialPersistent.moltPerks },
+        turtleCounts: { ...base.turtleCounts, ...initialPersistent.turtleCounts },
+        turtleUpgrades: { ...base.turtleUpgrades, ...initialPersistent.turtleUpgrades },
+        upgrades: { ...base.upgrades, ...initialPersistent.upgrades },
+        moltPerks: { ...base.moltPerks, ...initialPersistent.moltPerks },
       }
-    : createInitialPersistentState();
+    : base;
 
   const sim = {
     ...persistent,
@@ -92,6 +99,21 @@ export function createGameSimulation(initialPersistent = null, rng = Math.random
   return sim;
 }
 
+export function setArenaSize(sim, width, height) {
+  const w = Math.max(800, Math.min(2600, Math.round(sanitizeNonNegative(width, ARENA_WIDTH))));
+  const h = Math.max(600, Math.min(2000, Math.round(sanitizeNonNegative(height, ARENA_HEIGHT))));
+  sim.width = w;
+  sim.height = h;
+  for (const t of sim.turtles) {
+    t.x = Math.max(t.radius, Math.min(sim.width - t.radius, t.x));
+    t.y = Math.max(t.radius, Math.min(sim.height - t.radius, t.y));
+  }
+  for (const g of sim.gems) {
+    g.x = Math.max(24, Math.min(sim.width - 24, g.x));
+    g.y = Math.max(24, Math.min(sim.height - 24, g.y));
+  }
+}
+
 function pushEvent(sim, type, payload = {}) {
   sim.events.push({ type, ...payload });
 }
@@ -110,12 +132,14 @@ export function syncTurtlesWithCounts(sim) {
     existingBySpecies.set(t.speciesId, arr);
   }
 
+  const sizeMult = getTurtleSizeMultiplier(sim);
   const nextTurtles = [];
   for (const spec of TURTLE_SPECIES) {
     const targetCount = Math.min(spec.maxCount, Math.floor(sanitizeNonNegative(sim.turtleCounts[spec.id])));
     const current = existingBySpecies.get(spec.id) || [];
     for (let i = 0; i < targetCount; i += 1) {
       if (i < current.length) {
+        current[i].radius = spec.radius * sizeMult;
         nextTurtles.push(current[i]);
       } else {
         nextTurtles.push(createTurtleEntity(sim, spec));
@@ -126,9 +150,10 @@ export function syncTurtlesWithCounts(sim) {
 }
 
 function createTurtleEntity(sim, spec) {
-  const margin = spec.radius + 36;
-  const x = margin + sim.rng() * (sim.width - margin * 2);
-  const y = margin + sim.rng() * (sim.height - margin * 2);
+  const radius = spec.radius * getTurtleSizeMultiplier(sim);
+  const margin = radius + 36;
+  const x = margin + sim.rng() * Math.max(10, sim.width - margin * 2);
+  const y = margin + sim.rng() * Math.max(10, sim.height - margin * 2);
   const angle = sim.rng() * Math.PI * 2;
   const speed = spec.baseSpeed * getSpeedMultiplier(sim);
   return {
@@ -138,7 +163,7 @@ function createTurtleEntity(sim, spec) {
     y,
     vx: Math.cos(angle) * speed,
     vy: Math.sin(angle) * speed,
-    radius: spec.radius,
+    radius,
     rotation: angle,
     spinVelocity: 0,
     hyperTimer: 0,
@@ -156,15 +181,15 @@ function spawnGem(sim) {
   if (sim.gems.length >= maxGems) return;
   const isGolden = sim.rng() < getGoldenGemChance(sim);
   const margin = 48;
-  const x = margin + sim.rng() * (sim.width - margin * 2);
-  const y = margin + sim.rng() * (sim.height - margin * 2);
+  const x = margin + sim.rng() * Math.max(10, sim.width - margin * 2);
+  const y = margin + sim.rng() * Math.max(10, sim.height - margin * 2);
   sim.gems.push({
     id: sim.nextEntityId++,
     x,
     y,
     radius: isGolden ? 15 : 10 + sim.rng() * 3,
     isGolden,
-    valueFactor: isGolden ? 5 : 1,
+    valueFactor: isGolden ? 3 : 1,
     pulsePhase: sim.rng() * Math.PI * 2,
     spawnScale: 0.1,
   });
@@ -218,8 +243,9 @@ function chargeFever(sim, delta) {
     sim.feverCharge = 0;
     sim.feverRemaining = getFeverDuration(sim);
     sim.shakeIntensity = Math.max(sim.shakeIntensity, 10);
+    const hyperDur = getHyperDuration(sim);
     for (const t of sim.turtles) {
-      t.hyperTimer = Math.max(t.hyperTimer, 4.5);
+      t.hyperTimer = Math.max(t.hyperTimer, hyperDur);
       t.spinVelocity = 16;
     }
     pushEvent(sim, 'fever_start', { duration: sim.feverRemaining });
@@ -243,13 +269,18 @@ function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1, allowShock
   bumpCombo(sim);
   const spec = sourceTurtle ? getSpeciesById(sourceTurtle.speciesId) : null;
   const speciesMult = spec ? spec.gemMultiplier : 1;
-  const hyperMult = sourceTurtle && sourceTurtle.hyperTimer > 0 ? 1.5 + sourceTurtle.hyperChain * 0.35 : 1;
-  const comboMult = 1 + Math.min(sim.combo, 80) * 0.04;
+  const turtleTrainMult = sourceTurtle ? getTurtleValueMultiplier(sim) : 1;
+  const hyperMult =
+    sourceTurtle && sourceTurtle.hyperTimer > 0
+      ? 1.25 + Math.min(sourceTurtle.hyperChain, 6) * 0.15
+      : 1;
+  const comboMult = 1 + Math.min(sim.combo, 40) * 0.025;
   const feverMult = sim.feverRemaining > 0 ? getFeverMultiplier(sim) : 1;
   const totalValue =
     getGemBaseValue(sim) *
     gem.valueFactor *
     speciesMult *
+    turtleTrainMult *
     hyperMult *
     comboMult *
     feverMult *
@@ -302,10 +333,11 @@ function shatterGemsInRadius(sim, cx, cy, radius, sourceTurtle, extraMult = 1) {
 function triggerShellResonance(sim, a, b) {
   const mx = (a.x + b.x) * 0.5;
   const my = (a.y + b.y) * 0.5;
-  const chain = Math.min(12, Math.max(a.hyperChain, b.hyperChain) + 1);
+  const chain = Math.min(6, Math.max(a.hyperChain, b.hyperChain) + 1);
+  const hyperDur = getHyperDuration(sim);
 
-  a.hyperTimer = 4.0;
-  b.hyperTimer = 4.0;
+  a.hyperTimer = hyperDur;
+  b.hyperTimer = hyperDur;
   a.hyperChain = chain;
   b.hyperChain = chain;
   a.resonanceCooldown = 0.75;
@@ -348,14 +380,15 @@ function triggerShellResonance(sim, a, b) {
   spawnParticles(sim, mx, my, '#fde047', 14, 210);
   chargeFever(sim, FEVER_CONFIG.chargePerResonance);
 
-  // Instant resonance bonus pearl burst
-  const instantBonus = getGemBaseValue(sim) * bonusMult * (sim.feverRemaining > 0 ? getFeverMultiplier(sim) : 1);
+  const instantBonus =
+    getGemBaseValue(sim) *
+    getTurtleValueMultiplier(sim) *
+    bonusMult *
+    (sim.feverRemaining > 0 ? getFeverMultiplier(sim) : 1);
   addPearls(sim, instantBonus, mx, my - 10, '#fde047', true);
 
-  // Shatter all gems inside the Resonance Ring
   shatterGemsInRadius(sim, mx, my, ringRadius, a, bonusMult);
 
-  // Splitter synergy: fire homing star-shards (capped)
   for (const t of [a, b]) {
     const spec = getSpeciesById(t.speciesId);
     if (spec && spec.splitShards) {
@@ -419,7 +452,6 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
     }
   }
 
-  // Collect gems inside core of pulse
   shatterGemsInRadius(sim, cx, cy, radius * 0.68, null, 1 + pulseLvl * 0.15);
 }
 
@@ -435,6 +467,21 @@ export function buyTurtle(sim, speciesId) {
   sim.turtleCounts[speciesId] = current + 1;
   syncTurtlesWithCounts(sim);
   pushEvent(sim, 'purchase', { kind: 'turtle', id: speciesId });
+  return true;
+}
+
+export function buyTurtleUpgrade(sim, upgradeId) {
+  const upg = getTurtleUpgradeById(upgradeId);
+  if (!upg) return false;
+  const current = Math.floor(sanitizeNonNegative(sim.turtleUpgrades[upgradeId]));
+  if (current >= upg.maxLevel) return false;
+  const cost = getTurtleUpgradeCost(upgradeId, current);
+  if (sim.pearls < cost) return false;
+
+  sim.pearls -= cost;
+  sim.turtleUpgrades[upgradeId] = current + 1;
+  syncTurtlesWithCounts(sim);
+  pushEvent(sim, 'purchase', { kind: 'turtle_upgrade', id: upgradeId });
   return true;
 }
 
@@ -483,6 +530,9 @@ export function performMolt(sim) {
   for (const spec of TURTLE_SPECIES) {
     sim.turtleCounts[spec.id] = spec.id === 'dasher' ? 1 + headstart : 0;
   }
+  for (const key of Object.keys(sim.turtleUpgrades)) {
+    sim.turtleUpgrades[key] = 0;
+  }
   for (const key of Object.keys(sim.upgrades)) {
     sim.upgrades[key] = 0;
   }
@@ -515,13 +565,11 @@ export function stepSimulation(sim, rawDt) {
 
   sim.elapsedTime += dt;
 
-  // Prune recent earnings history (5s rolling span)
   const cutoff = sim.elapsedTime - 5;
   while (sim.recentEarnings.length > 0 && sim.recentEarnings[0].time < cutoff) {
     sim.recentEarnings.shift();
   }
 
-  // Fever timer & gauge decay
   if (sim.feverRemaining > 0) {
     sim.feverRemaining = Math.max(0, sim.feverRemaining - dt);
     if (sim.feverRemaining === 0) {
@@ -531,7 +579,6 @@ export function stepSimulation(sim, rawDt) {
     sim.feverCharge = Math.max(0, sim.feverCharge - FEVER_CONFIG.decayPerSec * dt);
   }
 
-  // Combo decay
   if (sim.comboTimer > 0) {
     sim.comboTimer = Math.max(0, sim.comboTimer - dt);
     if (sim.comboTimer === 0) {
@@ -539,12 +586,10 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
-  // Screen shake decay
   if (sim.shakeIntensity > 0) {
     sim.shakeIntensity = Math.max(0, sim.shakeIntensity - dt * 28);
   }
 
-  // Auto-pulse upgrade
   const autoInterval = getAutoPulseInterval(sim);
   if (Number.isFinite(autoInterval)) {
     sim.autoPulseTimer += dt;
@@ -557,7 +602,6 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
-  // Gem spawning
   const densityLvl = sanitizeNonNegative(sim.upgrades.gemDensity);
   const spawnInterval = (sim.feverRemaining > 0 ? 0.24 : 0.68) / (1 + densityLvl * 0.14);
   sim.gemSpawnTimer += dt;
@@ -566,7 +610,6 @@ export function stepSimulation(sim, rawDt) {
     spawnGem(sim);
   }
 
-  // Animate gems
   for (const g of sim.gems) {
     g.pulsePhase += dt * 3.5;
     if (g.spawnScale < 1) {
@@ -574,7 +617,6 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
-  // Update turtles
   const globalSpeedMult = getSpeedMultiplier(sim) * (sim.feverRemaining > 0 ? 1.35 : 1);
   for (const t of sim.turtles) {
     const spec = getSpeciesById(t.speciesId);
@@ -603,7 +645,6 @@ export function stepSimulation(sim, rawDt) {
     t.x += t.vx * dt;
     t.y += t.vy * dt;
 
-    // Wall ricochet
     let bounced = false;
     if (t.x - t.radius < 0) {
       t.x = t.radius;
@@ -665,7 +706,6 @@ export function stepSimulation(sim, rawDt) {
       }
     }
 
-    // Turtle-Gem collisions (safe against multi-gem shockwave removal)
     for (let i = sim.gems.length - 1; i >= 0; i -= 1) {
       if (i >= sim.gems.length) continue;
       const g = sim.gems[i];
@@ -680,7 +720,6 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
-  // Aura motes boost other turtles
   for (let i = sim.auraMotes.length - 1; i >= 0; i -= 1) {
     const m = sim.auraMotes[i];
     m.life -= dt;
@@ -700,7 +739,6 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
-  // Turtle-to-Turtle Ricochet & SHELL RESONANCE!
   for (let i = 0; i < sim.turtles.length; i += 1) {
     for (let j = i + 1; j < sim.turtles.length; j += 1) {
       const a = sim.turtles[i];
@@ -737,7 +775,6 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
-  // Star-shards from Splitter resonance
   for (let i = sim.shards.length - 1; i >= 0; i -= 1) {
     const s = sim.shards[i];
     s.life -= dt;
@@ -777,7 +814,6 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
-  // Update visual effects
   for (let i = sim.rings.length - 1; i >= 0; i -= 1) {
     const r = sim.rings[i];
     r.life -= dt;

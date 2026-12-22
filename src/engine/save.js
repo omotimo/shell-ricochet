@@ -1,10 +1,14 @@
-import { MOLT_PERKS, SAVE_VERSION, TURTLE_SPECIES, UPGRADES } from '../data/gameConfig.js';
+import { MOLT_PERKS, SAVE_VERSION, TURTLE_SPECIES, TURTLE_UPGRADES, UPGRADES } from '../data/gameConfig.js';
 import { sanitizeNonNegative } from './economy.js';
 
 export function createInitialPersistentState(nowMs = Date.now()) {
   const turtleCounts = {};
   for (const spec of TURTLE_SPECIES) {
     turtleCounts[spec.id] = spec.id === 'dasher' ? 1 : 0;
+  }
+  const turtleUpgrades = {};
+  for (const upg of TURTLE_UPGRADES) {
+    turtleUpgrades[upg.id] = 0;
   }
   const upgrades = {};
   for (const upg of UPGRADES) {
@@ -25,6 +29,7 @@ export function createInitialPersistentState(nowMs = Date.now()) {
     totalResonances: 0,
     bestCombo: 0,
     turtleCounts,
+    turtleUpgrades,
     upgrades,
     moltPerks,
     muted: false,
@@ -43,6 +48,7 @@ export function serializeSave(state, nowMs = Date.now()) {
     totalResonances: Math.floor(sanitizeNonNegative(state.totalResonances)),
     bestCombo: Math.floor(sanitizeNonNegative(state.bestCombo)),
     turtleCounts: { ...state.turtleCounts },
+    turtleUpgrades: { ...state.turtleUpgrades },
     upgrades: { ...state.upgrades },
     moltPerks: { ...state.moltPerks },
     muted: Boolean(state.muted),
@@ -91,6 +97,15 @@ export function parseSave(rawJson, nowMs = Date.now()) {
     }
     if (totalTurtles === 0) {
       next.turtleCounts.dasher = 1;
+    }
+  }
+
+  if (parsed.turtleUpgrades && typeof parsed.turtleUpgrades === 'object') {
+    for (const upg of TURTLE_UPGRADES) {
+      next.turtleUpgrades[upg.id] = Math.min(
+        upg.maxLevel,
+        Math.floor(sanitizeNonNegative(parsed.turtleUpgrades[upg.id]))
+      );
     }
   }
 

@@ -1,4 +1,4 @@
-import { ARENA_HEIGHT, ARENA_WIDTH, SAVE_STORAGE_KEY } from './data/gameConfig.js';
+import { SAVE_STORAGE_KEY } from './data/gameConfig.js';
 import { createSynthAudio } from './audio/synth.js';
 import { calculateOfflineEarnings } from './engine/economy.js';
 import { formatNumber } from './engine/format.js';
@@ -6,10 +6,12 @@ import { parseSave, serializeSave } from './engine/save.js';
 import {
   buyMoltPerk,
   buyTurtle,
+  buyTurtleUpgrade,
   buyUpgrade,
   createGameSimulation,
   drainEvents,
   performMolt,
+  setArenaSize,
   stepSimulation,
   triggerLaunchPulse,
 } from './engine/simulation.js';
@@ -66,6 +68,14 @@ function bootstrap() {
         hud.update(sim, true);
       }
     },
+    onBuyTurtleUpgrade(id) {
+      audio.unlock();
+      if (buyTurtleUpgrade(sim, id)) {
+        audio.playPurchase();
+        saveNow();
+        hud.update(sim, true);
+      }
+    },
     onBuyUpgrade(id) {
       audio.unlock();
       if (buyUpgrade(sim, id)) {
@@ -108,9 +118,17 @@ function bootstrap() {
 
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = ARENA_WIDTH * dpr;
-    canvas.height = ARENA_HEIGHT * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const vw = Math.max(320, window.innerWidth);
+    const vh = Math.max(320, window.innerHeight);
+    // Keep spacious logical pond dimensions scaled cleanly to viewport aspect ratio
+    const baseScale = Math.max(1440 / vw, 960 / vh, 1.15);
+    const logicalW = Math.round(vw * baseScale);
+    const logicalH = Math.round(vh * baseScale);
+    setArenaSize(sim, logicalW, logicalH);
+
+    canvas.width = Math.round(vw * dpr);
+    canvas.height = Math.round(vh * dpr);
+    ctx.setTransform((vw * dpr) / sim.width, 0, 0, (vh * dpr) / sim.height, 0, 0);
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
@@ -118,8 +136,8 @@ function bootstrap() {
   function handlePointer(ev) {
     audio.unlock();
     const rect = canvas.getBoundingClientRect();
-    const x = ((ev.clientX - rect.left) / rect.width) * ARENA_WIDTH;
-    const y = ((ev.clientY - rect.top) / rect.height) * ARENA_HEIGHT;
+    const x = ((ev.clientX - rect.left) / rect.width) * sim.width;
+    const y = ((ev.clientY - rect.top) / rect.height) * sim.height;
     triggerLaunchPulse(sim, x, y, false);
   }
 
