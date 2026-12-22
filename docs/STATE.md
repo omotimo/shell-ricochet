@@ -3,21 +3,18 @@
 Last Updated: 2026-12-22
 
 ## Current Phase
-- **Phase 0 / MVP Bootstrapped**: リポジトリ基盤、静的ガード、単体テスト、ゼロ依存ビルド、および遊べる初期版 MVP（甲羅リコシェ＋甲羅共鳴＋フィーバー＋4段階進化＋甲羅脱皮転生＋Web Audio シンセ）を構築完了。
+- **Phase 0.1 / Stability & Balance Tuned**: `~/UnityProjects/shell-ricochet` へ移設完了。亀増加時のクラッシュ（衝撃波・共鳴時の宝石配列破壊バグ）を修正し、移動空間を `1440x960`（面積約2.5倍）へ拡大・コスト曲線を再調整済み。
 
 ## Completed
-- [x] 新規リポジトリ構成・`AGENTS.md`・`docs/GAME_DESIGN.md`・`docs/OPERATING_PLAYBOOK.md`・`docs/TASK_LEDGER.md`
-- [x] 純粋エンジン層（`src/engine/`）＋マスターデータ（`src/data/gameConfig.js`）
-- [x] Canvas 2D 描画（`src/render/pondRenderer.js`）＋ Web Audio 効果音（`src/audio/synth.js`）＋ UI（`src/ui/hud.js`）
-- [x] `scripts/static-guard.mjs`, `scripts/build.mjs`, `scripts/dev-server.mjs`, `scripts/check-pr-budget.mjs`
-- [x] `tests/engine.test.mjs` および GitHub Actions CI / Cloudflare Pages デプロイ定義
+- [x] 新規リポジトリ構成・開発ハーネス移植・MVP 実装
+- [x] 亀増加時のクラッシュ修正（`collectGem` 再帰防止・ID ベース安全削除・エフェクト上限ガード＋高密度ストレステスト追加）
+- [x] 池サイズ拡大（`1440x960`）、亀サイズ適正化、コスト・進化・脱皮ライン引き上げ
 
 ## Active / Next Priorities (for AGY)
-- [ ] **P1: 演出＆ドーパミン強化** — ボス宝石（大真珠・黄金の鯉イベント）、実績（Achievements）ポップアップ、コンボ数に応じた背景・水面の動的演出強化
+- [ ] **P1: 演出＆ドーパミン強化** — ボス宝石（黄金の巨大蓮）、実績ポップアップ、コンボ演出強化
 - [ ] **P2: ブラウザ E2E 自動検証** — Playwright 等による PC/スマホ画面スモークテスト追加
 - [ ] **P3: Cloudflare Pages 公開接続** — Cloudflare Pages プロジェクト作成と GitHub Secrets 設定
 
 ## Next Human Action
-1. ターミナルで GitHub リポジトリ（`omotimo/shell-ricochet`）作成と初回プッシュを実行する。
-2. ローカルで `npm run dev` を開き、`http://localhost:5173` で手触りを確認する。
-3. 追加の演出・機能拡張を AGY に依頼する場合は、提示済みの AGY プロンプトをそのまま投入する。
+1. `cd <repo-root>` で `git push` し、`npm run dev` で修正後の手触りを確認する。
+2. 追加の演出・機能拡張を AGY に依頼する場合は、AGY プロンプトを投入する。

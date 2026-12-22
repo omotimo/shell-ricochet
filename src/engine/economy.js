@@ -59,7 +59,7 @@ export function getGemBaseValue(state) {
 
 export function getResonanceRadius(state) {
   const lvl = sanitizeNonNegative(state.upgrades.resonancePower);
-  return 95 + lvl * 11;
+  return 78 + lvl * 9;
 }
 
 export function getResonanceBonusMultiplier(state, chainDepth = 1) {
@@ -86,12 +86,12 @@ export function getSpeedMultiplier(state) {
 
 export function getPulseRadius(state) {
   const lvl = sanitizeNonNegative(state.upgrades.pulseForce);
-  return 115 + lvl * 12;
+  return 125 + lvl * 12;
 }
 
 export function getMaxGems(state) {
   const lvl = sanitizeNonNegative(state.upgrades.gemDensity);
-  return Math.min(18 + lvl * 3, 75);
+  return Math.min(20 + lvl * 3, 80);
 }
 
 export function getGoldenGemChance(state) {

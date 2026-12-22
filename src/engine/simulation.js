@@ -26,6 +26,20 @@ import {
 } from './economy.js';
 import { createInitialPersistentState } from './save.js';
 
+const MAX_RINGS = 40;
+const MAX_ARCS = 30;
+const MAX_SHARDS = 40;
+
+function pushRing(sim, ring) {
+  if (sim.rings.length >= MAX_RINGS) sim.rings.shift();
+  sim.rings.push(ring);
+}
+
+function pushArc(sim, arc) {
+  if (sim.arcs.length >= MAX_ARCS) sim.arcs.shift();
+  sim.arcs.push(arc);
+}
+
 export function createDeterministicRng(seed = 1337) {
   let s = seed >>> 0;
   return () => {
@@ -72,7 +86,7 @@ export function createGameSimulation(initialPersistent = null, rng = Math.random
   };
 
   syncTurtlesWithCounts(sim);
-  for (let i = 0; i < 12; i += 1) {
+  for (let i = 0; i < 14; i += 1) {
     spawnGem(sim);
   }
   return sim;
@@ -112,7 +126,7 @@ export function syncTurtlesWithCounts(sim) {
 }
 
 function createTurtleEntity(sim, spec) {
-  const margin = spec.radius + 30;
+  const margin = spec.radius + 36;
   const x = margin + sim.rng() * (sim.width - margin * 2);
   const y = margin + sim.rng() * (sim.height - margin * 2);
   const angle = sim.rng() * Math.PI * 2;
@@ -141,7 +155,7 @@ function spawnGem(sim) {
   const maxGems = getMaxGems(sim);
   if (sim.gems.length >= maxGems) return;
   const isGolden = sim.rng() < getGoldenGemChance(sim);
-  const margin = 44;
+  const margin = 48;
   const x = margin + sim.rng() * (sim.width - margin * 2);
   const y = margin + sim.rng() * (sim.height - margin * 2);
   sim.gems.push({
@@ -220,7 +234,8 @@ function bumpCombo(sim) {
   }
 }
 
-function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1) {
+function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1, allowShockwave = true) {
+  if (gemIndex < 0 || gemIndex >= sim.gems.length) return;
   const gem = sim.gems[gemIndex];
   if (!gem) return;
   sim.gems.splice(gemIndex, 1);
@@ -251,8 +266,8 @@ function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1) {
     value: totalValue,
   });
 
-  if (spec && spec.shockwaveRadius) {
-    sim.rings.push({
+  if (allowShockwave && spec && spec.shockwaveRadius) {
+    pushRing(sim, {
       x: gem.x,
       y: gem.y,
       radius: 10,
@@ -267,12 +282,19 @@ function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1) {
 
 function shatterGemsInRadius(sim, cx, cy, radius, sourceTurtle, extraMult = 1) {
   const r2 = radius * radius;
-  for (let i = sim.gems.length - 1; i >= 0; i -= 1) {
+  const targetIds = [];
+  for (let i = 0; i < sim.gems.length; i += 1) {
     const g = sim.gems[i];
     const dx = g.x - cx;
     const dy = g.y - cy;
     if (dx * dx + dy * dy <= r2) {
-      collectGem(sim, i, sourceTurtle, extraMult);
+      targetIds.push(g.id);
+    }
+  }
+  for (const id of targetIds) {
+    const idx = sim.gems.findIndex((g) => g.id === id);
+    if (idx !== -1) {
+      collectGem(sim, idx, sourceTurtle, extraMult, false);
     }
   }
 }
@@ -286,8 +308,8 @@ function triggerShellResonance(sim, a, b) {
   b.hyperTimer = 4.0;
   a.hyperChain = chain;
   b.hyperChain = chain;
-  a.resonanceCooldown = 0.42;
-  b.resonanceCooldown = 0.42;
+  a.resonanceCooldown = 0.75;
+  b.resonanceCooldown = 0.75;
   a.spinVelocity = 18;
   b.spinVelocity = -18;
   a.squash = 1.35;
@@ -301,7 +323,7 @@ function triggerShellResonance(sim, a, b) {
   const ringRadius = getResonanceRadius(sim);
   const bonusMult = getResonanceBonusMultiplier(sim, chain);
 
-  sim.rings.push({
+  pushRing(sim, {
     x: mx,
     y: my,
     radius: 14,
@@ -312,7 +334,7 @@ function triggerShellResonance(sim, a, b) {
     isResonance: true,
   });
 
-  sim.arcs.push({
+  pushArc(sim, {
     x1: a.x,
     y1: a.y,
     x2: b.x,
@@ -333,11 +355,12 @@ function triggerShellResonance(sim, a, b) {
   // Shatter all gems inside the Resonance Ring
   shatterGemsInRadius(sim, mx, my, ringRadius, a, bonusMult);
 
-  // Splitter synergy: fire homing star-shards
+  // Splitter synergy: fire homing star-shards (capped)
   for (const t of [a, b]) {
     const spec = getSpeciesById(t.speciesId);
     if (spec && spec.splitShards) {
       for (let s = 0; s < spec.splitShards; s += 1) {
+        if (sim.shards.length >= MAX_SHARDS) break;
         const ang = (Math.PI * 2 * s) / spec.splitShards + sim.rng() * 0.5;
         sim.shards.push({
           x: mx,
@@ -362,7 +385,7 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
   const pulseLvl = sanitizeNonNegative(sim.upgrades.pulseForce);
   const boostFactor = 1.45 + pulseLvl * 0.06;
 
-  sim.rings.push({
+  pushRing(sim, {
     x: cx,
     y: cy,
     radius: 8,
@@ -379,7 +402,6 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
     pushEvent(sim, 'pulse', { x: cx, y: cy });
   }
 
-  // Launch nearby turtles outward (or toward the nearest other turtle to encourage resonance!)
   for (const t of sim.turtles) {
     const dx = t.x - cx;
     const dy = t.y - cy;
@@ -398,7 +420,7 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
   }
 
   // Collect gems inside core of pulse
-  shatterGemsInRadius(sim, cx, cy, radius * 0.72, null, 1 + pulseLvl * 0.15);
+  shatterGemsInRadius(sim, cx, cy, radius * 0.68, null, 1 + pulseLvl * 0.15);
 }
 
 export function buyTurtle(sim, speciesId) {
@@ -493,7 +515,7 @@ export function stepSimulation(sim, rawDt) {
 
   sim.elapsedTime += dt;
 
-  // Prune earnings window
+  // Prune recent earnings history (5s rolling span)
   const cutoff = sim.elapsedTime - 5;
   while (sim.recentEarnings.length > 0 && sim.recentEarnings[0].time < cutoff) {
     sim.recentEarnings.shift();
@@ -537,7 +559,7 @@ export function stepSimulation(sim, rawDt) {
 
   // Gem spawning
   const densityLvl = sanitizeNonNegative(sim.upgrades.gemDensity);
-  const spawnInterval = (sim.feverRemaining > 0 ? 0.22 : 0.62) / (1 + densityLvl * 0.14);
+  const spawnInterval = (sim.feverRemaining > 0 ? 0.24 : 0.68) / (1 + densityLvl * 0.14);
   sim.gemSpawnTimer += dt;
   while (sim.gemSpawnTimer >= spawnInterval) {
     sim.gemSpawnTimer -= spawnInterval;
@@ -566,7 +588,6 @@ export function stepSimulation(sim, rawDt) {
     if (t.flashTimer > 0) t.flashTimer = Math.max(0, t.flashTimer - dt);
     t.squash += (1 - t.squash) * Math.min(1, dt * 12);
 
-    // Maintain healthy cruising speed (drag high bursts smoothly back to cruising speed)
     const curSpeed = Math.hypot(t.vx, t.vy);
     const targetSpeed = t.hyperTimer > 0 ? baseSpeed * 1.38 : baseSpeed;
     if (curSpeed < 10) {
@@ -606,7 +627,6 @@ export function stepSimulation(sim, rawDt) {
       t.squash = 0.82;
     }
 
-    // Rotation / spin
     if (Math.abs(t.spinVelocity) > 0.4) {
       t.rotation += t.spinVelocity * dt;
       t.spinVelocity *= Math.max(0, 1 - dt * 2.2);
@@ -614,7 +634,6 @@ export function stepSimulation(sim, rawDt) {
       t.rotation = Math.atan2(t.vy, t.vx);
     }
 
-    // Trail for hyper/fever
     if (t.hyperTimer > 0 || sim.feverRemaining > 0) {
       t.trail.push({ x: t.x, y: t.y, life: 0.25 });
       if (t.trail.length > 10) t.trail.shift();
@@ -624,7 +643,6 @@ export function stepSimulation(sim, rawDt) {
       if (t.trail[i].life <= 0) t.trail.splice(i, 1);
     }
 
-    // Magnet species pulls nearby gems
     if (spec && spec.magnetRadius) {
       const mr2 = spec.magnetRadius * spec.magnetRadius;
       for (const g of sim.gems) {
@@ -639,7 +657,6 @@ export function stepSimulation(sim, rawDt) {
       }
     }
 
-    // Genbu species drops golden aura motes
     if (spec && spec.auraRadius) {
       t.auraSpawnTimer += dt;
       if (t.auraSpawnTimer >= 0.9 && sim.auraMotes.length < 18) {
@@ -648,15 +665,17 @@ export function stepSimulation(sim, rawDt) {
       }
     }
 
-    // Turtle-Gem collisions
+    // Turtle-Gem collisions (safe against multi-gem shockwave removal)
     for (let i = sim.gems.length - 1; i >= 0; i -= 1) {
+      if (i >= sim.gems.length) continue;
       const g = sim.gems[i];
+      if (!g) continue;
       const hitDist = t.radius + g.radius;
       const dx = t.x - g.x;
       const dy = t.y - g.y;
       if (dx * dx + dy * dy <= hitDist * hitDist) {
         t.squash = 1.16;
-        collectGem(sim, i, t, 1);
+        collectGem(sim, i, t, 1, true);
       }
     }
   }
@@ -700,7 +719,6 @@ export function stepSimulation(sim, rawDt) {
         b.x += nx * overlap;
         b.y += ny * overlap;
 
-        // Elastic bounce with energetic boost
         const rvx = b.vx - a.vx;
         const rvy = b.vy - a.vy;
         const velAlongNormal = rvx * nx + rvy * ny;
@@ -727,7 +745,6 @@ export function stepSimulation(sim, rawDt) {
       sim.shards.splice(i, 1);
       continue;
     }
-    // Gentle homing toward nearest gem
     if (sim.gems.length > 0) {
       let nearest = sim.gems[0];
       let bestD2 = Infinity;
@@ -749,9 +766,11 @@ export function stepSimulation(sim, rawDt) {
     s.y += s.vy * dt;
 
     for (let gi = sim.gems.length - 1; gi >= 0; gi -= 1) {
+      if (gi >= sim.gems.length) continue;
       const g = sim.gems[gi];
+      if (!g) continue;
       if ((g.x - s.x) ** 2 + (g.y - s.y) ** 2 <= (g.radius + 10) ** 2) {
-        collectGem(sim, gi, s.sourceTurtle, 1.5);
+        collectGem(sim, gi, s.sourceTurtle, 1.5, false);
         sim.shards.splice(i, 1);
         break;
       }

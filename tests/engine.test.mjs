@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MOLT_THRESHOLD } from '../src/data/gameConfig.js';
+import { ARENA_HEIGHT, ARENA_WIDTH, MOLT_THRESHOLD } from '../src/data/gameConfig.js';
 import {
   calculateMoltReward,
   calculateOfflineEarnings,
@@ -34,13 +34,14 @@ test('formatNumber handles boundaries and invalid values safely', () => {
 });
 
 test('economy cost scaling and molt threshold behave monotonically', () => {
+  assert.ok(ARENA_WIDTH >= 1440 && ARENA_HEIGHT >= 960);
   assert.ok(getTurtleCost('dasher', 1) > getTurtleCost('dasher', 0));
   assert.ok(getUpgradeCost('gemValue', 2) > getUpgradeCost('gemValue', 1));
   assert.equal(calculateMoltReward(MOLT_THRESHOLD - 1), 0);
   assert.equal(calculateMoltReward(MOLT_THRESHOLD), 1);
   assert.equal(calculateMoltReward(MOLT_THRESHOLD * 9), 3);
   assert.equal(getPondTier(0).id, 'garden');
-  assert.equal(getPondTier(2_000_000).id, 'galaxy');
+  assert.equal(getPondTier(20_000_000).id, 'galaxy');
 });
 
 test('save serialization round-trips and recovers from corrupted JSON', () => {
@@ -82,7 +83,7 @@ test('turtle-to-turtle collision triggers Shell Resonance and awards bonus pearl
   sim.turtles[0].vx = 200;
   sim.turtles[0].vy = 0;
 
-  sim.turtles[1].x = 430;
+  sim.turtles[1].x = 425;
   sim.turtles[1].y = 300;
   sim.turtles[1].vx = -200;
   sim.turtles[1].vy = 0;
@@ -97,9 +98,50 @@ test('turtle-to-turtle collision triggers Shell Resonance and awards bonus pearl
   assert.ok(sim.rings.some((r) => r.isResonance));
 });
 
+test('high-density crusher & splitter stress test never crashes on overlapping shockwaves', () => {
+  const sim = createGameSimulation(null, createDeterministicRng(777));
+  sim.pearls = 1e12;
+  for (let i = 0; i < 6; i += 1) buyTurtle(sim, 'dasher');
+  for (let i = 0; i < 6; i += 1) buyTurtle(sim, 'crusher');
+  for (let i = 0; i < 4; i += 1) buyTurtle(sim, 'magnet');
+  for (let i = 0; i < 4; i += 1) buyTurtle(sim, 'splitter');
+  for (let i = 0; i < 2; i += 1) buyTurtle(sim, 'genbu');
+  for (let i = 0; i < 5; i += 1) buyUpgrade(sim, 'gemDensity');
+  buyUpgrade(sim, 'autoPulse');
+
+  // Force tight cluster of turtles and gems to stress-test splice & shockwave re-entrancy
+  for (const t of sim.turtles) {
+    t.x = 700 + (sim.rng() - 0.5) * 40;
+    t.y = 480 + (sim.rng() - 0.5) * 40;
+  }
+  for (let i = 0; i < 45; i += 1) {
+    sim.gems.push({
+      id: sim.nextEntityId++,
+      x: 700 + (sim.rng() - 0.5) * 80,
+      y: 480 + (sim.rng() - 0.5) * 80,
+      radius: 12,
+      isGolden: i % 5 === 0,
+      valueFactor: i % 5 === 0 ? 5 : 1,
+      pulsePhase: 0,
+      spawnScale: 1,
+    });
+  }
+
+  for (let tick = 0; tick < 500; tick += 1) {
+    if (tick % 40 === 0) triggerLaunchPulse(sim, 700, 480, false);
+    stepSimulation(sim, 0.02);
+    assert.ok(sim.rings.length <= 40);
+    assert.ok(sim.arcs.length <= 30);
+    assert.ok(sim.shards.length <= 40);
+  }
+
+  assert.ok(Number.isFinite(sim.pearls) && sim.pearls >= 0);
+  assert.ok(sim.totalResonances > 0);
+});
+
 test('1000-tick simulation with all species, fever, and molt stays finite and in-bounds', () => {
   const sim = createGameSimulation(null, createDeterministicRng(99));
-  sim.pearls = 1_000_000;
+  sim.pearls = 10_000_000;
   buyTurtle(sim, 'dasher');
   buyTurtle(sim, 'crusher');
   buyTurtle(sim, 'magnet');
@@ -110,7 +152,7 @@ test('1000-tick simulation with all species, fever, and molt stays finite and in
   buyUpgrade(sim, 'autoPulse');
 
   for (let i = 0; i < 1000; i += 1) {
-    if (i % 120 === 0) triggerLaunchPulse(sim, 450, 300, false);
+    if (i % 120 === 0) triggerLaunchPulse(sim, 720, 480, false);
     stepSimulation(sim, 0.02);
   }
 
@@ -122,7 +164,7 @@ test('1000-tick simulation with all species, fever, and molt stays finite and in
   }
 
   // Verify Molt & Molt Perk purchase
-  sim.runPearls = 90_000;
+  sim.runPearls = MOLT_THRESHOLD * 9;
   const gained = performMolt(sim);
   assert.equal(gained, 3);
   assert.equal(sim.ancientScales, 3);
