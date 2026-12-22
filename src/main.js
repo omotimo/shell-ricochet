@@ -36,8 +36,11 @@ function bootstrap() {
   const { state, offline } = loadInitialState();
   const sim = createGameSimulation(state);
   const audio = createSynthAudio(sim.muted);
+  let isResetting = false;
+  let saveIntervalId = 0;
 
   function saveNow() {
+    if (isResetting) return;
     try {
       window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSave(sim, Date.now()));
     } catch {
@@ -91,6 +94,9 @@ function bootstrap() {
     },
     onResetClick() {
       if (!window.confirm('セーブデータを完全に初期化して最初からやり直しますか？')) return;
+      isResetting = true;
+      window.removeEventListener('beforeunload', saveNow);
+      window.clearInterval(saveIntervalId);
       window.localStorage.removeItem(SAVE_STORAGE_KEY);
       window.location.reload();
     },
@@ -120,7 +126,7 @@ function bootstrap() {
   canvas.addEventListener('pointerdown', handlePointer);
 
   window.addEventListener('beforeunload', saveNow);
-  window.setInterval(saveNow, 5000);
+  saveIntervalId = window.setInterval(saveNow, 5000);
 
   let lastFrame = performance.now();
   let uiAccum = 0;
