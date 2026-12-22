@@ -1,7 +1,10 @@
 import {
+  ACHIEVEMENTS,
   ARENA_HEIGHT,
   ARENA_WIDTH,
+  BOSS_LOTUS_CONFIG,
   FEVER_CONFIG,
+  SLINGSHOT_CONFIG,
   TURTLE_SPECIES,
 } from '../data/gameConfig.js';
 import {
@@ -15,9 +18,11 @@ import {
   getMaxGems,
   getMoltPerkById,
   getMoltPerkCost,
+  getPondTier,
   getPulseRadius,
   getResonanceBonusMultiplier,
   getResonanceRadius,
+  getSlingshotPowerMultiplier,
   getSpeciesById,
   getSpeedMultiplier,
   getTurtleCost,
@@ -31,9 +36,13 @@ import {
 } from './economy.js';
 import { createInitialPersistentState } from './save.js';
 
-const MAX_RINGS = 40;
-const MAX_ARCS = 30;
-const MAX_SHARDS = 40;
+const MAX_RINGS = 32;
+const MAX_ARCS = 24;
+const MAX_SHARDS = 32;
+const MAX_PARTICLES = 120;
+const MAX_FLOATING_TEXTS = 36;
+const MAX_CALLOUTS = 8;
+const MAX_EVENTS = 64;
 
 function pushRing(sim, ring) {
   if (sim.rings.length >= MAX_RINGS) sim.rings.shift();
@@ -43,6 +52,19 @@ function pushRing(sim, ring) {
 function pushArc(sim, arc) {
   if (sim.arcs.length >= MAX_ARCS) sim.arcs.shift();
   sim.arcs.push(arc);
+}
+
+function pushCallout(sim, text, x, y, color = '#fde047', scale = 1.0) {
+  if (sim.callouts.length >= MAX_CALLOUTS) sim.callouts.shift();
+  sim.callouts.push({
+    text,
+    x,
+    y,
+    color,
+    scale,
+    life: 0.95,
+    maxLife: 0.95,
+  });
 }
 
 export function createDeterministicRng(seed = 1337) {
@@ -63,6 +85,9 @@ export function createGameSimulation(initialPersistent = null, rng = Math.random
         turtleUpgrades: { ...base.turtleUpgrades, ...initialPersistent.turtleUpgrades },
         upgrades: { ...base.upgrades, ...initialPersistent.upgrades },
         moltPerks: { ...base.moltPerks, ...initialPersistent.moltPerks },
+        unlockedAchievements: Array.isArray(initialPersistent.unlockedAchievements)
+          ? [...initialPersistent.unlockedAchievements]
+          : [],
       }
     : base;
 
@@ -78,11 +103,16 @@ export function createGameSimulation(initialPersistent = null, rng = Math.random
     auraMotes: [],
     floatingTexts: [],
     particles: [],
+    callouts: [],
     events: [],
     combo: 0,
     comboTimer: 0,
     feverCharge: 0,
     feverRemaining: 0,
+    feverDecayGrace: 0,
+    hitStopTimer: 0,
+    bossLotus: null,
+    bossSpawnTimer: BOSS_LOTUS_CONFIG.firstSpawnSec,
     autoPulseTimer: 0,
     gemSpawnTimer: 0,
     shakeIntensity: 0,
@@ -100,8 +130,8 @@ export function createGameSimulation(initialPersistent = null, rng = Math.random
 }
 
 export function setArenaSize(sim, width, height) {
-  const w = Math.max(800, Math.min(2600, Math.round(sanitizeNonNegative(width, ARENA_WIDTH))));
-  const h = Math.max(600, Math.min(2000, Math.round(sanitizeNonNegative(height, ARENA_HEIGHT))));
+  const w = Math.max(480, Math.min(2400, Math.round(sanitizeNonNegative(width, ARENA_WIDTH))));
+  const h = Math.max(480, Math.min(2400, Math.round(sanitizeNonNegative(height, ARENA_HEIGHT))));
   sim.width = w;
   sim.height = h;
   for (const t of sim.turtles) {
@@ -112,9 +142,15 @@ export function setArenaSize(sim, width, height) {
     g.x = Math.max(24, Math.min(sim.width - 24, g.x));
     g.y = Math.max(24, Math.min(sim.height - 24, g.y));
   }
+  if (sim.bossLotus) {
+    const br = sim.bossLotus.radius;
+    sim.bossLotus.x = Math.max(br + 24, Math.min(sim.width - br - 24, sim.bossLotus.x));
+    sim.bossLotus.y = Math.max(br + 24, Math.min(sim.height - br - 24, sim.bossLotus.y));
+  }
 }
 
 function pushEvent(sim, type, payload = {}) {
+  if (sim.events.length >= MAX_EVENTS) sim.events.shift();
   sim.events.push({ type, ...payload });
 }
 
@@ -168,6 +204,8 @@ function createTurtleEntity(sim, spec) {
     spinVelocity: 0,
     hyperTimer: 0,
     hyperChain: 0,
+    flickTimer: 0,
+    bossHitCooldown: 0,
     resonanceCooldown: 0,
     squash: 1,
     flashTimer: 0,
@@ -180,9 +218,11 @@ function spawnGem(sim) {
   const maxGems = getMaxGems(sim);
   if (sim.gems.length >= maxGems) return;
   const isGolden = sim.rng() < getGoldenGemChance(sim);
-  const margin = 48;
-  const x = margin + sim.rng() * Math.max(10, sim.width - margin * 2);
-  const y = margin + sim.rng() * Math.max(10, sim.height - margin * 2);
+  const marginX = 48;
+  const marginTop = 96;
+  const marginBottom = 110;
+  const x = marginX + sim.rng() * Math.max(10, sim.width - marginX * 2);
+  const y = marginTop + sim.rng() * Math.max(10, sim.height - marginTop - marginBottom);
   sim.gems.push({
     id: sim.nextEntityId++,
     x,
@@ -203,7 +243,7 @@ function addPearls(sim, amount, x, y, color = '#fef08a', isBig = false) {
   sim.lifetimePearls += safeAmount;
   sim.recentEarnings.push({ time: sim.elapsedTime, amount: safeAmount });
 
-  if (sim.floatingTexts.length < 48) {
+  if (sim.floatingTexts.length < MAX_FLOATING_TEXTS) {
     sim.floatingTexts.push({
       x,
       y,
@@ -218,9 +258,8 @@ function addPearls(sim, amount, x, y, color = '#fef08a', isBig = false) {
 }
 
 function spawnParticles(sim, x, y, color, count = 6, speed = 130) {
-  const cap = 140;
   for (let i = 0; i < count; i += 1) {
-    if (sim.particles.length >= cap) break;
+    if (sim.particles.length >= MAX_PARTICLES) break;
     const ang = sim.rng() * Math.PI * 2;
     const spd = speed * (0.4 + sim.rng() * 0.9);
     sim.particles.push({
@@ -237,6 +276,7 @@ function spawnParticles(sim, x, y, color, count = 6, speed = 130) {
 }
 
 function chargeFever(sim, delta) {
+  sim.feverDecayGrace = FEVER_CONFIG.decayGraceSec;
   if (sim.feverRemaining > 0) return;
   sim.feverCharge = Math.min(100, sim.feverCharge + delta);
   if (sim.feverCharge >= 100) {
@@ -248,6 +288,7 @@ function chargeFever(sim, delta) {
       t.hyperTimer = Math.max(t.hyperTimer, hyperDur);
       t.spinVelocity = 16;
     }
+    pushCallout(sim, 'FEVER TIME!', sim.width * 0.5, sim.height * 0.32, '#fde047', 1.35);
     pushEvent(sim, 'fever_start', { duration: sim.feverRemaining });
   }
 }
@@ -274,6 +315,8 @@ function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1, allowShock
     sourceTurtle && sourceTurtle.hyperTimer > 0
       ? 1.25 + Math.min(sourceTurtle.hyperChain, 6) * 0.15
       : 1;
+  const flickMult =
+    sourceTurtle && sourceTurtle.flickTimer > 0 ? SLINGSHOT_CONFIG.flickValueMult : 1;
   const comboMult = 1 + Math.min(sim.combo, 40) * 0.025;
   const feverMult = sim.feverRemaining > 0 ? getFeverMultiplier(sim) : 1;
   const totalValue =
@@ -282,6 +325,7 @@ function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1, allowShock
     speciesMult *
     turtleTrainMult *
     hyperMult *
+    flickMult *
     comboMult *
     feverMult *
     extraMultiplier;
@@ -330,9 +374,148 @@ function shatterGemsInRadius(sim, cx, cy, radius, sourceTurtle, extraMult = 1) {
   }
 }
 
+function spawnBossLotus(sim) {
+  const r = BOSS_LOTUS_CONFIG.radius;
+  const minX = Math.max(r + 40, sim.width * 0.18);
+  const maxX = Math.min(sim.width - r - 40, sim.width * 0.82);
+  const minY = Math.max(r + 40, sim.height * 0.24);
+  const maxY = Math.min(sim.height - r - 40, sim.height * 0.72);
+  const x = minX + sim.rng() * Math.max(10, maxX - minX);
+  const y = minY + sim.rng() * Math.max(10, maxY - minY);
+  const scaledHp = BOSS_LOTUS_CONFIG.baseHp + Math.min(18, Math.floor(sim.turtles.length * 1.2));
+
+  sim.bossLotus = {
+    x,
+    y,
+    radius: r,
+    hp: scaledHp,
+    maxHp: scaledHp,
+    timeLeft: BOSS_LOTUS_CONFIG.durationSec,
+    maxTime: BOSS_LOTUS_CONFIG.durationSec,
+    pulsePhase: 0,
+    flashTimer: 0,
+    squash: 1.3,
+  };
+  pushCallout(sim, '黄金の巨大蓮出現！', x, y - r - 24, '#fde047', 1.1);
+  pushEvent(sim, 'boss_spawn', { x, y });
+}
+
+function damageBossLotus(sim, damage, sourceTurtle, hitX, hitY) {
+  const boss = sim.bossLotus;
+  if (!boss || damage <= 0) return;
+
+  boss.hp = Math.max(0, boss.hp - damage);
+  boss.flashTimer = 0.16;
+  boss.squash = 1.24;
+  sim.feverDecayGrace = FEVER_CONFIG.decayGraceSec;
+
+  const progress = 1 - boss.hp / Math.max(1, boss.maxHp);
+  spawnParticles(sim, hitX, hitY, '#fde047', 8, 175);
+  pushRing(sim, {
+    x: boss.x,
+    y: boss.y,
+    radius: boss.radius * 0.7,
+    maxRadius: boss.radius * 1.6,
+    color: '#fde047',
+    life: 0.28,
+    maxLife: 0.28,
+  });
+
+  if (boss.hp > 0) {
+    const chipBonus =
+      getGemBaseValue(sim) *
+      getTurtleValueMultiplier(sim) *
+      1.6 *
+      (sim.feverRemaining > 0 ? getFeverMultiplier(sim) : 1);
+    addPearls(sim, chipBonus, hitX, hitY - 12, '#fef08a', damage >= 3);
+    pushEvent(sim, 'boss_hit', { progress, damage });
+    return;
+  }
+
+  // Boss Broken!
+  const bx = boss.x;
+  const by = boss.y;
+  sim.bossLotus = null;
+  sim.bossBreaks += 1;
+  sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.055);
+  sim.shakeIntensity = Math.max(sim.shakeIntensity, 14);
+
+  const feverMult = sim.feverRemaining > 0 ? getFeverMultiplier(sim) : 1;
+  const jackpot =
+    getGemBaseValue(sim) *
+    getTurtleValueMultiplier(sim) *
+    BOSS_LOTUS_CONFIG.rewardMultiplier *
+    feverMult;
+
+  addPearls(sim, jackpot, bx, by - 14, '#fde047', true);
+  spawnParticles(sim, bx, by, '#fde047', 26, 290);
+  pushRing(sim, {
+    x: bx,
+    y: by,
+    radius: 20,
+    maxRadius: 240,
+    color: '#fde047',
+    life: 0.6,
+    maxLife: 0.6,
+    isResonance: true,
+  });
+
+  for (let i = 0; i < BOSS_LOTUS_CONFIG.bonusGemsOnBreak; i += 1) {
+    if (sim.gems.length >= getMaxGems(sim) + 10) break;
+    const ang = (Math.PI * 2 * i) / BOSS_LOTUS_CONFIG.bonusGemsOnBreak + sim.rng() * 0.25;
+    const dist = 54 + sim.rng() * 68;
+    sim.gems.push({
+      id: sim.nextEntityId++,
+      x: Math.max(28, Math.min(sim.width - 28, bx + Math.cos(ang) * dist)),
+      y: Math.max(28, Math.min(sim.height - 28, by + Math.sin(ang) * dist)),
+      radius: 15,
+      isGolden: true,
+      valueFactor: 3,
+      pulsePhase: sim.rng() * Math.PI * 2,
+      spawnScale: 0.2,
+    });
+  }
+
+  chargeFever(sim, BOSS_LOTUS_CONFIG.feverChargeOnBreak);
+  pushCallout(sim, 'LOTUS BREAK!', bx, by - 26, '#fde047', 1.45);
+  pushEvent(sim, 'boss_break', { reward: jackpot, x: bx, y: by });
+}
+
+function checkAchievements(sim) {
+  if (!Array.isArray(sim.unlockedAchievements)) {
+    sim.unlockedAchievements = [];
+  }
+  const totalTurtles = sim.turtles.length;
+  const tierId = getPondTier(sim.lifetimePearls).id;
+
+  const checks = {
+    first_resonance: sim.totalResonances >= 1,
+    combo_15: sim.bestCombo >= 15,
+    first_fever: sim.feverRemaining > 0,
+    boss_break_1: sim.bossBreaks >= 1,
+    turtles_5: totalTurtles >= 5,
+    tier_lotus: tierId !== 'garden',
+  };
+
+  for (const ach of ACHIEVEMENTS) {
+    if (sim.unlockedAchievements.includes(ach.id)) continue;
+    if (!checks[ach.id]) continue;
+    sim.unlockedAchievements.push(ach.id);
+    const reward = ach.rewardPearls * Math.max(1, 1 + sim.ancientScales * 0.15);
+    addPearls(sim, reward, sim.width * 0.5, sim.height * 0.35, '#fde047', true);
+    pushEvent(sim, 'achievement', {
+      id: ach.id,
+      title: ach.title,
+      desc: ach.desc,
+      reward,
+    });
+  }
+}
+
 function triggerShellResonance(sim, a, b) {
   const mx = (a.x + b.x) * 0.5;
   const my = (a.y + b.y) * 0.5;
+  const isPerfect = a.flickTimer > 0 || b.flickTimer > 0;
   const chain = Math.min(6, Math.max(a.hyperChain, b.hyperChain) + 1);
   const hyperDur = getHyperDuration(sim);
 
@@ -340,27 +523,28 @@ function triggerShellResonance(sim, a, b) {
   b.hyperTimer = hyperDur;
   a.hyperChain = chain;
   b.hyperChain = chain;
-  a.resonanceCooldown = 0.75;
-  b.resonanceCooldown = 0.75;
+  a.resonanceCooldown = 0.65;
+  b.resonanceCooldown = 0.65;
   a.spinVelocity = 18;
   b.spinVelocity = -18;
-  a.squash = 1.35;
-  b.squash = 1.35;
-  a.flashTimer = 0.22;
-  b.flashTimer = 0.22;
+  a.squash = isPerfect ? 1.5 : 1.35;
+  b.squash = isPerfect ? 1.5 : 1.35;
+  a.flashTimer = 0.24;
+  b.flashTimer = 0.24;
 
   sim.totalResonances += 1;
   bumpCombo(sim);
 
-  const ringRadius = getResonanceRadius(sim);
-  const bonusMult = getResonanceBonusMultiplier(sim, chain);
+  const ringRadius = getResonanceRadius(sim) * (isPerfect ? 1.25 : 1);
+  const bonusMult =
+    getResonanceBonusMultiplier(sim, chain) * (isPerfect ? SLINGSHOT_CONFIG.perfectResonanceMult : 1);
 
   pushRing(sim, {
     x: mx,
     y: my,
     radius: 14,
     maxRadius: ringRadius,
-    color: chain >= 3 ? '#fde047' : '#38bdf8',
+    color: isPerfect || chain >= 3 ? '#fde047' : '#38bdf8',
     life: 0.48,
     maxLife: 0.48,
     isResonance: true,
@@ -373,12 +557,19 @@ function triggerShellResonance(sim, a, b) {
     y2: b.y,
     life: 0.34,
     maxLife: 0.34,
-    color: chain >= 3 ? '#fde047' : '#67e8f9',
+    color: isPerfect || chain >= 3 ? '#fde047' : '#67e8f9',
   });
 
-  sim.shakeIntensity = Math.max(sim.shakeIntensity, Math.min(9, 3.5 + chain * 0.9));
-  spawnParticles(sim, mx, my, '#fde047', 14, 210);
-  chargeFever(sim, FEVER_CONFIG.chargePerResonance);
+  if (isPerfect) {
+    sim.hitStopTimer = Math.max(sim.hitStopTimer, 0.035);
+    pushCallout(sim, chain >= 2 ? `PERFECT x${chain}!` : 'PERFECT!', mx, my - 24, '#fde047', 1.25);
+  } else if (chain >= 2) {
+    pushCallout(sim, `CHAIN x${chain}!`, mx, my - 20, '#67e8f9', 1.05);
+  }
+
+  sim.shakeIntensity = Math.max(sim.shakeIntensity, Math.min(11, (isPerfect ? 5.5 : 3.5) + chain * 0.9));
+  spawnParticles(sim, mx, my, '#fde047', isPerfect ? 18 : 14, isPerfect ? 240 : 210);
+  chargeFever(sim, FEVER_CONFIG.chargePerResonance * (isPerfect ? 1.35 : 1));
 
   const instantBonus =
     getGemBaseValue(sim) *
@@ -388,6 +579,15 @@ function triggerShellResonance(sim, a, b) {
   addPearls(sim, instantBonus, mx, my - 10, '#fde047', true);
 
   shatterGemsInRadius(sim, mx, my, ringRadius, a, bonusMult);
+
+  if (sim.bossLotus) {
+    const boss = sim.bossLotus;
+    const bdx = boss.x - mx;
+    const bdy = boss.y - my;
+    if (bdx * bdx + bdy * bdy <= (ringRadius + boss.radius) ** 2) {
+      damageBossLotus(sim, isPerfect ? 5 : 4, a, mx, my);
+    }
+  }
 
   for (const t of [a, b]) {
     const spec = getSpeciesById(t.speciesId);
@@ -408,7 +608,7 @@ function triggerShellResonance(sim, a, b) {
     }
   }
 
-  pushEvent(sim, 'shell_resonance', { chain, x: mx, y: my, bonus: instantBonus });
+  pushEvent(sim, 'shell_resonance', { chain, isPerfect, x: mx, y: my, bonus: instantBonus });
 }
 
 export function triggerLaunchPulse(sim, x, y, isAuto = false) {
@@ -416,14 +616,14 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
   const cy = Math.max(0, Math.min(sim.height, sanitizeNonNegative(y, sim.height * 0.5)));
   const radius = getPulseRadius(sim);
   const pulseLvl = sanitizeNonNegative(sim.upgrades.pulseForce);
-  const boostFactor = 1.45 + pulseLvl * 0.06;
+  const boostFactor = 1.48 + pulseLvl * 0.06;
 
   pushRing(sim, {
     x: cx,
     y: cy,
     radius: 8,
     maxRadius: radius,
-    color: isAuto ? '#38bdf8' : '#a7f3d0',
+    color: isAuto ? '#38bdf8' : '#67e8f9',
     life: 0.4,
     maxLife: 0.4,
     isPulse: true,
@@ -431,28 +631,103 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
 
   if (!isAuto) {
     chargeFever(sim, FEVER_CONFIG.chargePerPulse);
-    spawnParticles(sim, cx, cy, '#a7f3d0', 7, 130);
+    spawnParticles(sim, cx, cy, '#67e8f9', 8, 130);
     pushEvent(sim, 'pulse', { x: cx, y: cy });
   }
 
+  const influenceRadius = isAuto ? radius : radius * 1.45;
   for (const t of sim.turtles) {
-    const dx = t.x - cx;
-    const dy = t.y - cy;
+    const dx = cx - t.x;
+    const dy = cy - t.y;
     const dist = Math.hypot(dx, dy);
-    if (dist <= radius + t.radius) {
+    if (dist <= influenceRadius + t.radius) {
       const spec = getSpeciesById(t.speciesId);
-      const targetSpeed = (spec ? spec.baseSpeed : 200) * getSpeedMultiplier(sim) * boostFactor;
-      const nx = dist > 1 ? dx / dist : Math.cos(sim.rng() * Math.PI * 2);
-      const ny = dist > 1 ? dy / dist : Math.sin(sim.rng() * Math.PI * 2);
-      t.vx = nx * targetSpeed;
-      t.vy = ny * targetSpeed;
+      const targetSpeed = (spec ? spec.baseSpeed : 220) * getSpeedMultiplier(sim) * boostFactor;
+      if (!isAuto && dist > 28) {
+        // Vortex pull: draw nearby turtles inward toward the tap point to set up collisions
+        const nx = dx / dist;
+        const ny = dy / dist;
+        t.vx = nx * targetSpeed;
+        t.vy = ny * targetSpeed;
+      } else {
+        const nx = dist > 1 ? -dx / dist : Math.cos(sim.rng() * Math.PI * 2);
+        const ny = dist > 1 ? -dy / dist : Math.sin(sim.rng() * Math.PI * 2);
+        t.vx = nx * targetSpeed;
+        t.vy = ny * targetSpeed;
+      }
       t.spinVelocity = (sim.rng() > 0.5 ? 1 : -1) * 14;
       t.squash = 1.25;
       t.hyperTimer = Math.max(t.hyperTimer, 1.5);
     }
   }
 
-  shatterGemsInRadius(sim, cx, cy, radius * 0.68, null, 1 + pulseLvl * 0.15);
+  shatterGemsInRadius(sim, cx, cy, radius * 0.78, null, 1.15 + pulseLvl * 0.18);
+
+  if (!isAuto && sim.bossLotus) {
+    const boss = sim.bossLotus;
+    const bdx = boss.x - cx;
+    const bdy = boss.y - cy;
+    if (bdx * bdx + bdy * bdy <= (boss.radius + radius * 0.45) ** 2) {
+      damageBossLotus(sim, 1, null, cx, cy);
+    }
+  }
+}
+
+export function findSlingshotTurtle(sim, x, y) {
+  const px = sanitizeNonNegative(x, sim.width * 0.5);
+  const py = sanitizeNonNegative(y, sim.height * 0.5);
+  const maxR2 = SLINGSHOT_CONFIG.lockRadius ** 2;
+  let best = null;
+  let bestD2 = maxR2;
+  for (const t of sim.turtles) {
+    const dx = t.x - px;
+    const dy = t.y - py;
+    const d2 = dx * dx + dy * dy;
+    if (d2 <= bestD2) {
+      bestD2 = d2;
+      best = t;
+    }
+  }
+  return best;
+}
+
+export function triggerSlingshotLaunch(sim, turtleId, dirX, dirY, power01 = 1) {
+  const t = sim.turtles.find((item) => item.id === turtleId);
+  if (!t) return false;
+  const len = Math.hypot(dirX, dirY);
+  const nx = len > 0.001 ? dirX / len : 1;
+  const ny = len > 0.001 ? dirY / len : 0;
+  const clampedPower = Math.max(0.15, Math.min(1, Number.isFinite(power01) ? power01 : 0.5));
+
+  const spec = getSpeciesById(t.speciesId);
+  const baseSpeed = (spec ? spec.baseSpeed : 240) * getSpeedMultiplier(sim) * getSlingshotPowerMultiplier(sim);
+  const boost =
+    SLINGSHOT_CONFIG.speedBoostMin +
+    (SLINGSHOT_CONFIG.speedBoostMax - SLINGSHOT_CONFIG.speedBoostMin) * clampedPower;
+
+  t.vx = nx * baseSpeed * boost;
+  t.vy = ny * baseSpeed * boost;
+  t.flickTimer = SLINGSHOT_CONFIG.flickDurationSec;
+  t.hyperTimer = Math.max(t.hyperTimer, 2.4);
+  t.spinVelocity = 22;
+  t.squash = 1.42;
+  t.flashTimer = 0.18;
+  t.rotation = Math.atan2(ny, nx);
+
+  pushRing(sim, {
+    x: t.x,
+    y: t.y,
+    radius: t.radius * 0.9,
+    maxRadius: 95 + clampedPower * 45,
+    color: '#fde047',
+    life: 0.34,
+    maxLife: 0.34,
+    isPulse: true,
+  });
+  spawnParticles(sim, t.x, t.y, '#fde047', 10, 175);
+  chargeFever(sim, FEVER_CONFIG.chargePerFlick);
+  pushEvent(sim, 'slingshot_launch', { turtleId: t.id, power: clampedPower, x: t.x, y: t.y });
+  return true;
 }
 
 export function buyTurtle(sim, speciesId) {
@@ -466,6 +741,7 @@ export function buyTurtle(sim, speciesId) {
   sim.pearls -= cost;
   sim.turtleCounts[speciesId] = current + 1;
   syncTurtlesWithCounts(sim);
+  checkAchievements(sim);
   pushEvent(sim, 'purchase', { kind: 'turtle', id: speciesId });
   return true;
 }
@@ -528,7 +804,7 @@ export function performMolt(sim) {
 
   const headstart = Math.floor(sanitizeNonNegative(sim.moltPerks.moltHeadstart));
   for (const spec of TURTLE_SPECIES) {
-    sim.turtleCounts[spec.id] = spec.id === 'dasher' ? 1 + headstart : 0;
+    sim.turtleCounts[spec.id] = spec.id === 'dasher' ? 2 + headstart : 0;
   }
   for (const key of Object.keys(sim.turtleUpgrades)) {
     sim.turtleUpgrades[key] = 0;
@@ -541,6 +817,11 @@ export function performMolt(sim) {
   sim.gems = [];
   sim.shards = [];
   sim.auraMotes = [];
+  sim.callouts = [];
+  sim.bossLotus = null;
+  sim.bossSpawnTimer = BOSS_LOTUS_CONFIG.firstSpawnSec;
+  sim.hitStopTimer = 0;
+  sim.feverDecayGrace = 0;
   syncTurtlesWithCounts(sim);
   for (let i = 0; i < 14; i += 1) {
     spawnGem(sim);
@@ -563,6 +844,14 @@ export function stepSimulation(sim, rawDt) {
   const dt = Math.min(Math.max(0, Number.isFinite(rawDt) ? rawDt : 0), 0.05);
   if (dt <= 0) return;
 
+  if (sim.hitStopTimer > 0) {
+    sim.hitStopTimer = Math.max(0, sim.hitStopTimer - dt);
+    if (sim.shakeIntensity > 0) {
+      sim.shakeIntensity = Math.max(0, sim.shakeIntensity - dt * 14);
+    }
+    return;
+  }
+
   sim.elapsedTime += dt;
 
   const cutoff = sim.elapsedTime - 5;
@@ -570,12 +859,16 @@ export function stepSimulation(sim, rawDt) {
     sim.recentEarnings.shift();
   }
 
+  if (sim.feverDecayGrace > 0) {
+    sim.feverDecayGrace = Math.max(0, sim.feverDecayGrace - dt);
+  }
+
   if (sim.feverRemaining > 0) {
     sim.feverRemaining = Math.max(0, sim.feverRemaining - dt);
     if (sim.feverRemaining === 0) {
       pushEvent(sim, 'fever_end');
     }
-  } else if (sim.feverCharge > 0) {
+  } else if (sim.feverCharge > 0 && sim.feverDecayGrace <= 0) {
     sim.feverCharge = Math.max(0, sim.feverCharge - FEVER_CONFIG.decayPerSec * dt);
   }
 
@@ -617,6 +910,24 @@ export function stepSimulation(sim, rawDt) {
     }
   }
 
+  if (!sim.bossLotus) {
+    sim.bossSpawnTimer -= dt;
+    if (sim.bossSpawnTimer <= 0) {
+      spawnBossLotus(sim);
+      sim.bossSpawnTimer = BOSS_LOTUS_CONFIG.spawnIntervalSec;
+    }
+  } else {
+    sim.bossLotus.pulsePhase += dt * 4.2;
+    if (sim.bossLotus.flashTimer > 0) {
+      sim.bossLotus.flashTimer = Math.max(0, sim.bossLotus.flashTimer - dt);
+    }
+    sim.bossLotus.squash += (1 - sim.bossLotus.squash) * Math.min(1, dt * 10);
+    sim.bossLotus.timeLeft -= dt;
+    if (sim.bossLotus.timeLeft <= 0) {
+      sim.bossLotus = null;
+    }
+  }
+
   const globalSpeedMult = getSpeedMultiplier(sim) * (sim.feverRemaining > 0 ? 1.35 : 1);
   for (const t of sim.turtles) {
     const spec = getSpeciesById(t.speciesId);
@@ -626,12 +937,15 @@ export function stepSimulation(sim, rawDt) {
       t.hyperTimer = Math.max(0, t.hyperTimer - dt);
       if (t.hyperTimer === 0) t.hyperChain = 0;
     }
+    if (t.flickTimer > 0) t.flickTimer = Math.max(0, t.flickTimer - dt);
+    if (t.bossHitCooldown > 0) t.bossHitCooldown = Math.max(0, t.bossHitCooldown - dt);
     if (t.resonanceCooldown > 0) t.resonanceCooldown = Math.max(0, t.resonanceCooldown - dt);
     if (t.flashTimer > 0) t.flashTimer = Math.max(0, t.flashTimer - dt);
     t.squash += (1 - t.squash) * Math.min(1, dt * 12);
 
     const curSpeed = Math.hypot(t.vx, t.vy);
-    const targetSpeed = t.hyperTimer > 0 ? baseSpeed * 1.38 : baseSpeed;
+    const targetSpeed =
+      t.flickTimer > 0 ? baseSpeed * 1.9 : t.hyperTimer > 0 ? baseSpeed * 1.38 : baseSpeed;
     if (curSpeed < 10) {
       const ang = sim.rng() * Math.PI * 2;
       t.vx = Math.cos(ang) * targetSpeed;
@@ -716,6 +1030,30 @@ export function stepSimulation(sim, rawDt) {
       if (dx * dx + dy * dy <= hitDist * hitDist) {
         t.squash = 1.16;
         collectGem(sim, i, t, 1, true);
+      }
+    }
+
+    if (sim.bossLotus && t.bossHitCooldown <= 0) {
+      const boss = sim.bossLotus;
+      const bdx = t.x - boss.x;
+      const bdy = t.y - boss.y;
+      const minD = t.radius + boss.radius;
+      const d2 = bdx * bdx + bdy * bdy;
+      if (d2 <= minD * minD) {
+        const d = Math.sqrt(d2) || 1;
+        const nx = bdx / d;
+        const ny = bdy / d;
+        t.x = boss.x + nx * (minD + 2);
+        t.y = boss.y + ny * (minD + 2);
+        const dot = t.vx * nx + t.vy * ny;
+        if (dot < 0) {
+          t.vx -= 2 * dot * nx;
+          t.vy -= 2 * dot * ny;
+        }
+        t.bossHitCooldown = 0.22;
+        t.squash = 1.32;
+        const dmg = t.flickTimer > 0 ? 3 : 1;
+        damageBossLotus(sim, dmg, t, t.x, t.y);
       }
     }
   }
@@ -844,4 +1182,13 @@ export function stepSimulation(sim, rawDt) {
     p.vy *= 0.94;
     if (p.life <= 0) sim.particles.splice(i, 1);
   }
+
+  for (let i = sim.callouts.length - 1; i >= 0; i -= 1) {
+    const c = sim.callouts[i];
+    c.life -= dt;
+    c.y -= 18 * dt;
+    if (c.life <= 0) sim.callouts.splice(i, 1);
+  }
+
+  checkAchievements(sim);
 }

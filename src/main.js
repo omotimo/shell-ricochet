@@ -1,4 +1,4 @@
-import { SAVE_STORAGE_KEY } from './data/gameConfig.js';
+import { SAVE_STORAGE_KEY, SLINGSHOT_CONFIG } from './data/gameConfig.js';
 import { createSynthAudio } from './audio/synth.js';
 import { calculateOfflineEarnings } from './engine/economy.js';
 import { formatNumber } from './engine/format.js';
@@ -10,10 +10,12 @@ import {
   buyUpgrade,
   createGameSimulation,
   drainEvents,
+  findSlingshotTurtle,
   performMolt,
   setArenaSize,
   stepSimulation,
   triggerLaunchPulse,
+  triggerSlingshotLaunch,
 } from './engine/simulation.js';
 import { renderPond } from './render/pondRenderer.js';
 import { createHud } from './ui/hud.js';
@@ -30,6 +32,16 @@ function loadInitialState() {
     state.lifetimePearls += offline.pearls;
   }
   return { state, offline };
+}
+
+function vibrateSafe(ms) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // Ignore if blocked by browser policy
+    }
+  }
 }
 
 function bootstrap() {
@@ -64,6 +76,7 @@ function bootstrap() {
       audio.unlock();
       if (buyTurtle(sim, id)) {
         audio.playPurchase();
+        vibrateSafe(10);
         saveNow();
         hud.update(sim, true);
       }
@@ -72,6 +85,7 @@ function bootstrap() {
       audio.unlock();
       if (buyTurtleUpgrade(sim, id)) {
         audio.playPurchase();
+        vibrateSafe(10);
         saveNow();
         hud.update(sim, true);
       }
@@ -80,6 +94,7 @@ function bootstrap() {
       audio.unlock();
       if (buyUpgrade(sim, id)) {
         audio.playPurchase();
+        vibrateSafe(10);
         saveNow();
         hud.update(sim, true);
       }
@@ -88,6 +103,7 @@ function bootstrap() {
       audio.unlock();
       if (buyMoltPerk(sim, id)) {
         audio.playPurchase();
+        vibrateSafe(10);
         saveNow();
         hud.update(sim, true);
       }
@@ -97,6 +113,7 @@ function bootstrap() {
       const reward = performMolt(sim);
       if (reward > 0) {
         audio.playMolt();
+        vibrateSafe([20, 40, 30]);
         saveNow();
         hud.showToast(`甲羅脱皮完了！古鱗 +${reward} 枚を獲得し、全収入が永続強化されました！`);
         hud.update(sim, true);
@@ -116,14 +133,18 @@ function bootstrap() {
     hud.showToast(`おかえりなさい！留守中に亀たちが真珠 ${formatNumber(offline.pearls)} 個を集めました。`);
   }
 
+  window.setTimeout(() => hud.dismissHint(), 8000);
+
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const vw = Math.max(320, window.innerWidth);
     const vh = Math.max(320, window.innerHeight);
-    // Keep spacious logical pond dimensions scaled cleanly to viewport aspect ratio
-    const baseScale = Math.max(1440 / vw, 960 / vh, 1.15);
-    const logicalW = Math.round(vw * baseScale);
-    const logicalH = Math.round(vh * baseScale);
+    // Keep 1:1 square pixels and large, readable turtles on both mobile portrait & landscape
+    const shortSide = Math.min(vw, vh);
+    const targetShort = shortSide < 700 ? 680 : 820;
+    const scale = Math.max(targetShort / shortSide, 1.0);
+    const logicalW = Math.round(vw * scale);
+    const logicalH = Math.round(vh * scale);
     setArenaSize(sim, logicalW, logicalH);
 
     canvas.width = Math.round(vw * dpr);
@@ -133,18 +154,110 @@ function bootstrap() {
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
 
-  function handlePointer(ev) {
+  function toArenaCoords(ev) {
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, rect.width);
+    const h = Math.max(1, rect.height);
+    return {
+      x: ((ev.clientX - rect.left) / w) * sim.width,
+      y: ((ev.clientY - rect.top) / h) * sim.height,
+    };
+  }
+
+  const aimState = {
+    pointerId: null,
+    active: false,
+    turtleId: null,
+    startX: 0,
+    startY: 0,
+    dragX: 0,
+    dragY: 0,
+    dirX: 0,
+    dirY: 0,
+    power01: 0,
+  };
+
+  function resetAim() {
+    aimState.pointerId = null;
+    aimState.active = false;
+    aimState.turtleId = null;
+    aimState.power01 = 0;
+  }
+
+  canvas.addEventListener('pointerdown', (ev) => {
     audio.unlock();
     if (hud.isDrawerOpen()) {
       hud.closeDrawer();
     }
-    const rect = canvas.getBoundingClientRect();
-    const x = ((ev.clientX - rect.left) / rect.width) * sim.width;
-    const y = ((ev.clientY - rect.top) / rect.height) * sim.height;
-    triggerLaunchPulse(sim, x, y, false);
+    if (aimState.pointerId !== null) return;
+
+    try {
+      canvas.setPointerCapture(ev.pointerId);
+    } catch {
+      // Ignore if synthetic event without active pointer
+    }
+
+    const { x, y } = toArenaCoords(ev);
+    const locked = findSlingshotTurtle(sim, x, y);
+    aimState.pointerId = ev.pointerId;
+    aimState.active = false;
+    aimState.turtleId = locked ? locked.id : null;
+    aimState.startX = x;
+    aimState.startY = y;
+    aimState.dragX = x;
+    aimState.dragY = y;
+    aimState.dirX = 0;
+    aimState.dirY = 0;
+    aimState.power01 = 0;
+  });
+
+  canvas.addEventListener('pointermove', (ev) => {
+    if (ev.pointerId !== aimState.pointerId || aimState.turtleId === null) return;
+    const { x, y } = toArenaCoords(ev);
+    const dx = aimState.startX - x;
+    const dy = aimState.startY - y;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist >= SLINGSHOT_CONFIG.minDrag) {
+      aimState.active = true;
+      aimState.dragX = x;
+      aimState.dragY = y;
+      aimState.dirX = dx;
+      aimState.dirY = dy;
+      const span = Math.max(1, SLINGSHOT_CONFIG.maxDrag - SLINGSHOT_CONFIG.minDrag);
+      aimState.power01 = Math.min(1, (dist - SLINGSHOT_CONFIG.minDrag) / span);
+    } else {
+      aimState.active = false;
+      aimState.power01 = 0;
+    }
+  });
+
+  function finishPointer(ev, cancelled) {
+    if (ev.pointerId !== aimState.pointerId) return;
+    try {
+      if (canvas.hasPointerCapture(ev.pointerId)) {
+        canvas.releasePointerCapture(ev.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+
+    if (!cancelled) {
+      const { x, y } = toArenaCoords(ev);
+      if (aimState.active && aimState.turtleId !== null) {
+        triggerSlingshotLaunch(sim, aimState.turtleId, aimState.dirX, aimState.dirY, aimState.power01);
+        hud.dismissHint();
+        vibrateSafe(14);
+      } else {
+        triggerLaunchPulse(sim, x, y, false);
+        vibrateSafe(8);
+      }
+    }
+    resetAim();
   }
 
-  canvas.addEventListener('pointerdown', handlePointer);
+  canvas.addEventListener('pointerup', (ev) => finishPointer(ev, false));
+  canvas.addEventListener('pointercancel', (ev) => finishPointer(ev, true));
 
   window.addEventListener('beforeunload', saveNow);
   saveIntervalId = window.setInterval(saveNow, 5000);
@@ -164,20 +277,30 @@ function bootstrap() {
     const events = drainEvents(sim);
     for (const ev of events) {
       if (ev.type === 'pulse') audio.playPulse();
+      else if (ev.type === 'slingshot_launch') audio.playSlingshot(ev.power);
       else if (ev.type === 'gem_collect') audio.playGem(ev.combo, ev.isGolden);
-      else if (ev.type === 'shell_resonance') audio.playResonance(ev.chain);
-      else if (ev.type === 'fever_start') audio.playFeverStart();
+      else if (ev.type === 'shell_resonance') {
+        audio.playResonance(ev.chain, ev.isPerfect);
+        if (ev.isPerfect) vibrateSafe(18);
+      } else if (ev.type === 'boss_hit') audio.playBossHit(ev.progress);
+      else if (ev.type === 'boss_break') {
+        audio.playBossBreak();
+        vibrateSafe([22, 30, 26]);
+      } else if (ev.type === 'fever_start') {
+        audio.playFeverStart();
+        vibrateSafe([18, 25, 18]);
+      } else if (ev.type === 'achievement') {
+        audio.playAchievement();
+        hud.showToast(`実績解除「${ev.title}」ボーナス +${formatNumber(ev.reward)} 真珠！`);
+      }
     }
 
-    renderPond(ctx, sim);
+    renderPond(ctx, sim, aimState);
 
     uiAccum += dt;
-    shopAccum += dt;
     if (uiAccum >= 0.1) {
       uiAccum = 0;
-      const rebuildShop = shopAccum >= 0.45;
-      if (rebuildShop) shopAccum = 0;
-      hud.update(sim, rebuildShop);
+      hud.update(sim, false);
     }
 
     window.requestAnimationFrame(frame);

@@ -49,21 +49,23 @@ export function createHud(callbacks) {
       molt: document.querySelector('[data-badge="molt"]'),
     },
     muteBtn: document.getElementById('btn-mute'),
-    resetBtn: document.getElementById('btn-reset'),
     toast: document.getElementById('toast-banner'),
-    rotateOverlay: document.getElementById('rotate-overlay'),
-    dismissRotateBtn: document.getElementById('btn-dismiss-rotate'),
+    hintPill: document.getElementById('hint-pill'),
   };
 
   // Start closed so the full-screen pond is unobstructed immediately
   let openTab = null;
+  let lastShopKey = '';
+  let toastTimeoutId = 0;
 
   function setOpenTab(nextTab) {
     openTab = nextTab;
+    lastShopKey = '';
     const isOpen = openTab !== null;
     els.drawer.hidden = !isOpen;
     if (isOpen) {
       els.drawerTitle.textContent = TAB_TITLES[openTab] || '';
+      dismissHint();
     }
     els.dockButtons.forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === openTab);
@@ -98,21 +100,52 @@ export function createHud(callbacks) {
   });
 
   els.muteBtn.addEventListener('click', () => callbacks.onToggleMute());
-  if (els.resetBtn) {
-    els.resetBtn.addEventListener('click', () => callbacks.onResetClick());
-  }
-  if (els.dismissRotateBtn && els.rotateOverlay) {
-    els.dismissRotateBtn.addEventListener('click', () => {
-      els.rotateOverlay.classList.add('dismissed');
-    });
+
+  function dismissHint() {
+    if (els.hintPill && !els.hintPill.classList.contains('hidden')) {
+      els.hintPill.classList.add('hidden');
+    }
   }
 
   function showToast(message) {
     els.toast.textContent = message;
     els.toast.classList.add('visible');
-    window.setTimeout(() => {
+    if (toastTimeoutId) window.clearTimeout(toastTimeoutId);
+    toastTimeoutId = window.setTimeout(() => {
       els.toast.classList.remove('visible');
     }, 4200);
+  }
+
+  function computeShopKey(sim) {
+    if (openTab === null) return '';
+    if (openTab === 'turtles') {
+      return `t:${TURTLE_SPECIES.map((s) => {
+        const c = sim.turtleCounts[s.id] || 0;
+        const ok = c < s.maxCount && sim.pearls >= getTurtleCost(s.id, c) ? 1 : 0;
+        return `${c}_${ok}`;
+      }).join(',')}`;
+    }
+    if (openTab === 'turtleUpgrades') {
+      return `tu:${TURTLE_UPGRADES.map((u) => {
+        const l = sim.turtleUpgrades[u.id] || 0;
+        const ok = l < u.maxLevel && sim.pearls >= getTurtleUpgradeCost(u.id, l) ? 1 : 0;
+        return `${l}_${ok}`;
+      }).join(',')}`;
+    }
+    if (openTab === 'upgrades') {
+      return `u:${UPGRADES.map((u) => {
+        const l = sim.upgrades[u.id] || 0;
+        const ok = l < u.maxLevel && sim.pearls >= getUpgradeCost(u.id, l) ? 1 : 0;
+        return `${l}_${ok}`;
+      }).join(',')}`;
+    }
+    const reward = calculateMoltReward(sim.runPearls);
+    const perksKey = MOLT_PERKS.map((p) => {
+      const l = sim.moltPerks[p.id] || 0;
+      const ok = l < p.maxLevel && sim.ancientScales >= getMoltPerkCost(p.id, l) ? 1 : 0;
+      return `${l}_${ok}`;
+    }).join(',');
+    return `m:${reward}:${sim.ancientScales}:${perksKey}`;
   }
 
   function updateBadges(sim) {
@@ -135,14 +168,26 @@ export function createHud(callbacks) {
         return lvl < perk.maxLevel && sim.ancientScales >= getMoltPerkCost(perk.id, lvl);
       });
 
-    els.badges.turtles?.classList.toggle('visible', canBuyTurtle);
-    els.badges.turtleUpgrades?.classList.toggle('visible', canBuyTurtleUpgrade);
-    els.badges.upgrades?.classList.toggle('visible', canBuyUpgrade);
-    els.badges.molt?.classList.toggle('visible', canMoltOrPerk);
+    const flags = {
+      turtles: canBuyTurtle,
+      turtleUpgrades: canBuyTurtleUpgrade,
+      upgrades: canBuyUpgrade,
+      molt: canMoltOrPerk,
+    };
+
+    for (const [tab, active] of Object.entries(flags)) {
+      els.badges[tab]?.classList.toggle('visible', active);
+    }
+    for (const btn of els.dockButtons) {
+      const tab = btn.dataset.tab;
+      btn.classList.toggle('has-affordable', Boolean(flags[tab]));
+    }
   }
 
   function renderShop(sim) {
     if (openTab === null) return;
+    lastShopKey = computeShopKey(sim);
+    const prevScroll = els.shopList.scrollTop;
     els.shopList.innerHTML = '';
 
     if (openTab === 'turtles') {
@@ -173,6 +218,7 @@ export function createHud(callbacks) {
         btn.addEventListener('click', () => callbacks.onBuyTurtle(spec.id));
         els.shopList.appendChild(btn);
       }
+      els.shopList.scrollTop = prevScroll;
       return;
     }
 
@@ -202,6 +248,7 @@ export function createHud(callbacks) {
         btn.addEventListener('click', () => callbacks.onBuyTurtleUpgrade(upg.id));
         els.shopList.appendChild(btn);
       }
+      els.shopList.scrollTop = prevScroll;
       return;
     }
 
@@ -231,6 +278,7 @@ export function createHud(callbacks) {
         btn.addEventListener('click', () => callbacks.onBuyUpgrade(upg.id));
         els.shopList.appendChild(btn);
       }
+      els.shopList.scrollTop = prevScroll;
       return;
     }
 
@@ -279,6 +327,13 @@ export function createHud(callbacks) {
       btn.addEventListener('click', () => callbacks.onBuyMoltPerk(perk.id));
       els.shopList.appendChild(btn);
     }
+
+    const resetFooter = document.createElement('div');
+    resetFooter.className = 'reset-footer';
+    resetFooter.innerHTML = `<button type="button" class="reset-danger-btn">セーブデータ初期化</button>`;
+    resetFooter.querySelector('.reset-danger-btn')?.addEventListener('click', () => callbacks.onResetClick());
+    els.shopList.appendChild(resetFooter);
+    els.shopList.scrollTop = prevScroll;
   }
 
   function update(sim, forceShopRebuild = false) {
@@ -313,8 +368,11 @@ export function createHud(callbacks) {
     els.muteBtn.textContent = sim.muted ? '音OFF' : '音ON';
     updateBadges(sim);
 
-    if (forceShopRebuild && openTab !== null) {
-      renderShop(sim);
+    if (openTab !== null) {
+      const nextKey = computeShopKey(sim);
+      if (forceShopRebuild || nextKey !== lastShopKey) {
+        renderShop(sim);
+      }
     }
   }
 
@@ -322,6 +380,7 @@ export function createHud(callbacks) {
     update,
     renderShop,
     showToast,
+    dismissHint,
     isDrawerOpen: () => openTab !== null,
     closeDrawer: () => setOpenTab(null),
   };

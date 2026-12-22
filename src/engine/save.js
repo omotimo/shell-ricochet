@@ -1,10 +1,12 @@
-import { MOLT_PERKS, SAVE_VERSION, TURTLE_SPECIES, TURTLE_UPGRADES, UPGRADES } from '../data/gameConfig.js';
+import { ACHIEVEMENTS, MOLT_PERKS, SAVE_VERSION, TURTLE_SPECIES, TURTLE_UPGRADES, UPGRADES } from '../data/gameConfig.js';
 import { sanitizeNonNegative } from './economy.js';
+
+const VALID_ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((a) => a.id));
 
 export function createInitialPersistentState(nowMs = Date.now()) {
   const turtleCounts = {};
   for (const spec of TURTLE_SPECIES) {
-    turtleCounts[spec.id] = spec.id === 'dasher' ? 1 : 0;
+    turtleCounts[spec.id] = spec.id === 'dasher' ? 2 : 0;
   }
   const turtleUpgrades = {};
   for (const upg of TURTLE_UPGRADES) {
@@ -28,6 +30,8 @@ export function createInitialPersistentState(nowMs = Date.now()) {
     totalMolts: 0,
     totalResonances: 0,
     bestCombo: 0,
+    bossBreaks: 0,
+    unlockedAchievements: [],
     turtleCounts,
     turtleUpgrades,
     upgrades,
@@ -47,6 +51,10 @@ export function serializeSave(state, nowMs = Date.now()) {
     totalMolts: Math.floor(sanitizeNonNegative(state.totalMolts)),
     totalResonances: Math.floor(sanitizeNonNegative(state.totalResonances)),
     bestCombo: Math.floor(sanitizeNonNegative(state.bestCombo)),
+    bossBreaks: Math.floor(sanitizeNonNegative(state.bossBreaks)),
+    unlockedAchievements: Array.isArray(state.unlockedAchievements)
+      ? state.unlockedAchievements.filter((id) => VALID_ACHIEVEMENT_IDS.has(id))
+      : [],
     turtleCounts: { ...state.turtleCounts },
     turtleUpgrades: { ...state.turtleUpgrades },
     upgrades: { ...state.upgrades },
@@ -82,6 +90,12 @@ export function parseSave(rawJson, nowMs = Date.now()) {
   next.totalMolts = Math.floor(sanitizeNonNegative(parsed.totalMolts));
   next.totalResonances = Math.floor(sanitizeNonNegative(parsed.totalResonances));
   next.bestCombo = Math.floor(sanitizeNonNegative(parsed.bestCombo));
+  next.bossBreaks = Math.floor(sanitizeNonNegative(parsed.bossBreaks));
+  if (Array.isArray(parsed.unlockedAchievements)) {
+    next.unlockedAchievements = Array.from(
+      new Set(parsed.unlockedAchievements.filter((id) => typeof id === 'string' && VALID_ACHIEVEMENT_IDS.has(id)))
+    );
+  }
   next.muted = Boolean(parsed.muted);
   next.lastSavedAt = Number.isFinite(parsed.lastSavedAt) ? parsed.lastSavedAt : nowMs;
 
@@ -96,7 +110,7 @@ export function parseSave(rawJson, nowMs = Date.now()) {
       totalTurtles += val;
     }
     if (totalTurtles === 0) {
-      next.turtleCounts.dasher = 1;
+      next.turtleCounts.dasher = 2;
     }
   }
 

@@ -117,6 +117,11 @@ export function getPulseRadius(state) {
   return 125 + lvl * 10;
 }
 
+export function getSlingshotPowerMultiplier(state) {
+  const lvl = sanitizeNonNegative(state.upgrades?.pulseForce);
+  return 1 + lvl * 0.14;
+}
+
 export function getMaxGems(state) {
   const lvl = sanitizeNonNegative(state.upgrades.gemDensity);
   return Math.min(18 + lvl * 3, 72);

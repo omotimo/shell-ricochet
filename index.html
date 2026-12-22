@@ -46,8 +46,7 @@
         </div>
 
         <div class="hud-right">
-          <button id="btn-mute" type="button" class="icon-pill-btn" title="効果音切替">音ON</button>
-          <button id="btn-reset" type="button" class="icon-pill-btn" title="データ初期化">初期化</button>
+          <button id="btn-mute" type="button" class="icon-pill-btn" aria-label="効果音切替" title="効果音切替">音ON</button>
         </div>
       </header>
 
@@ -58,6 +57,8 @@
         </div>
         <div id="shop-list" class="shop-list"></div>
       </aside>
+
+      <div id="hint-pill" class="hint-pill" role="status">ドラッグで亀を弾く / タップで波紋吸引！</div>
 
       <nav class="icon-dock" aria-label="メニュー切り替え（Tabキーで開閉）">
         <button type="button" class="dock-btn" data-tab="turtles">
@@ -95,20 +96,6 @@
           <span class="dock-badge" data-badge="molt"></span>
         </button>
       </nav>
-    </div>
-
-    <div id="rotate-overlay" class="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
-      <div class="rotate-card">
-        <svg class="rotate-icon" viewBox="0 0 48 48" aria-hidden="true">
-          <rect x="14" y="6" width="20" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2.6" />
-          <circle cx="24" cy="36" r="1.8" fill="currentColor" />
-          <path d="M38 14 C42 18 42 26 38 30" fill="none" stroke="#fde047" stroke-width="2.6" stroke-linecap="round" />
-          <path d="M38 30 L34 28 M38 30 L40 26" fill="none" stroke="#fde047" stroke-width="2.6" stroke-linecap="round" />
-        </svg>
-        <h2 id="rotate-title" class="rotate-title">横画面でのプレイがおすすめです</h2>
-        <p class="rotate-desc">スマホを横向きにすると、広い池で亀たちの甲羅連鎖を快適に楽しめます。</p>
-        <button id="btn-dismiss-rotate" type="button" class="rotate-dismiss-btn">このまま縦画面で続ける</button>
-      </div>
     </div>
 
     <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>

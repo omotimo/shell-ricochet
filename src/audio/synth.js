@@ -11,6 +11,7 @@ export function createSynthAudio(initialMuted = false) {
   let silentAudioEl = null;
   let muted = Boolean(initialMuted);
   let lastGemAt = 0;
+  let lastBossHitAt = 0;
 
   function primeMobilePlaybackChannel() {
     if (typeof navigator !== 'undefined' && navigator.audioSession) {
@@ -96,7 +97,13 @@ export function createSynthAudio(initialMuted = false) {
       return muted;
     },
     playPulse() {
-      playTone(230, 0.14, 'sine', 0.13, 0, 480);
+      playTone(320, 0.12, 'sine', 0.12, 0, 620);
+      playTone(480, 0.1, 'triangle', 0.08, 0.02, 240);
+    },
+    playSlingshot(power01 = 0.7) {
+      const p = Math.max(0.1, Math.min(1, power01));
+      playTone(260 + p * 120, 0.14, 'triangle', 0.15, 0, 680 + p * 260);
+      playTone(784 + p * 260, 0.14, 'sine', 0.12, 0.025);
     },
     playGem(combo = 1, isGolden = false) {
       const now = performance.now();
@@ -109,13 +116,40 @@ export function createSynthAudio(initialMuted = false) {
         playTone(base * 1.5, 0.24, 'sine', 0.12, 0.04);
       }
     },
-    playResonance(chain = 1) {
+    playResonance(chain = 1, isPerfect = false) {
       const boost = Math.min(6, chain - 1);
       const root = PENTATONIC_HZ[Math.min(PENTATONIC_HZ.length - 1, 2 + boost)];
-      playTone(190 + boost * 18, 0.08, 'square', 0.09, 0, 95);
-      playTone(root, 0.24, 'triangle', 0.16, 0.01);
-      playTone(root * 1.25, 0.28, 'sine', 0.13, 0.04);
-      playTone(root * 1.5, 0.32, 'sine', 0.11, 0.08);
+      if (isPerfect) {
+        playTone(130, 0.16, 'sine', 0.18, 0, 65);
+      }
+      playTone(190 + boost * 18, 0.08, 'square', isPerfect ? 0.11 : 0.09, 0, 95);
+      playTone(root, 0.24, 'triangle', isPerfect ? 0.18 : 0.16, 0.01);
+      playTone(root * 1.25, 0.28, 'sine', 0.14, 0.04);
+      playTone(root * 1.5, 0.32, 'sine', 0.12, 0.08);
+      if (isPerfect) {
+        playTone(root * 2, 0.3, 'sine', 0.12, 0.11);
+      }
+    },
+    playBossHit(progress01 = 0) {
+      const now = performance.now();
+      if (now - lastBossHitAt < 45) return;
+      lastBossHitAt = now;
+      const freq = 340 + Math.max(0, Math.min(1, progress01)) * 420;
+      playTone(freq, 0.11, 'triangle', 0.15, 0, freq * 1.25);
+      playTone(160, 0.08, 'sine', 0.12, 0, 90);
+    },
+    playBossBreak() {
+      playTone(120, 0.24, 'sine', 0.22, 0, 55);
+      const notes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+      notes.forEach((n, idx) => {
+        playTone(n, 0.38, 'triangle', 0.16, idx * 0.05);
+      });
+    },
+    playAchievement() {
+      const notes = [783.99, 1046.5, 1318.51];
+      notes.forEach((n, idx) => {
+        playTone(n, 0.26, 'sine', 0.14, idx * 0.06);
+      });
     },
     playFeverStart() {
       const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
