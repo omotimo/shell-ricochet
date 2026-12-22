@@ -1,0 +1,92 @@
+const PENTATONIC_HZ = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0];
+
+export function createSynthAudio(initialMuted = false) {
+  let ctx = null;
+  let muted = Boolean(initialMuted);
+  let lastGemAt = 0;
+
+  function ensureContext() {
+    if (muted) return null;
+    if (!ctx && typeof window !== 'undefined') {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        ctx = new AudioCtx();
+      }
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
+
+  function playTone(freq, duration, type = 'sine', volume = 0.08, delay = 0, freqEnd = null) {
+    const audio = ensureContext();
+    if (!audio) return;
+    const now = audio.currentTime + delay;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (freqEnd !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  return {
+    unlock() {
+      ensureContext();
+    },
+    setMuted(nextMuted) {
+      muted = Boolean(nextMuted);
+    },
+    isMuted() {
+      return muted;
+    },
+    playPulse() {
+      playTone(220, 0.14, 'sine', 0.09, 0, 460);
+    },
+    playGem(combo = 1, isGolden = false) {
+      const now = performance.now();
+      if (now - lastGemAt < 38) return;
+      lastGemAt = now;
+      const idx = Math.min(PENTATONIC_HZ.length - 1, Math.max(0, (combo - 1) % PENTATONIC_HZ.length));
+      const base = PENTATONIC_HZ[idx];
+      playTone(base, isGolden ? 0.22 : 0.11, 'triangle', isGolden ? 0.11 : 0.065);
+      if (isGolden) {
+        playTone(base * 1.5, 0.24, 'sine', 0.08, 0.04);
+      }
+    },
+    playResonance(chain = 1) {
+      const boost = Math.min(6, chain - 1);
+      const root = PENTATONIC_HZ[Math.min(PENTATONIC_HZ.length - 1, 2 + boost)];
+      // Woody shell clack + harmonic shimmer
+      playTone(190 + boost * 18, 0.08, 'square', 0.06, 0, 95);
+      playTone(root, 0.24, 'triangle', 0.11, 0.01);
+      playTone(root * 1.25, 0.28, 'sine', 0.09, 0.04);
+      playTone(root * 1.5, 0.32, 'sine', 0.075, 0.08);
+    },
+    playFeverStart() {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+      notes.forEach((n, idx) => {
+        playTone(n, 0.32, 'triangle', 0.11, idx * 0.055);
+      });
+    },
+    playPurchase() {
+      playTone(587.33, 0.12, 'triangle', 0.09, 0);
+      playTone(880.0, 0.18, 'sine', 0.09, 0.055);
+    },
+    playMolt() {
+      const notes = [392.0, 523.25, 659.25, 783.99, 1046.5, 1567.98];
+      notes.forEach((n, idx) => {
+        playTone(n, 0.42, 'sine', 0.11, idx * 0.065);
+      });
+    },
+  };
+}

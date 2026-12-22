@@ -1,0 +1,116 @@
+import { MOLT_PERKS, SAVE_VERSION, TURTLE_SPECIES, UPGRADES } from '../data/gameConfig.js';
+import { sanitizeNonNegative } from './economy.js';
+
+export function createInitialPersistentState(nowMs = Date.now()) {
+  const turtleCounts = {};
+  for (const spec of TURTLE_SPECIES) {
+    turtleCounts[spec.id] = spec.id === 'dasher' ? 1 : 0;
+  }
+  const upgrades = {};
+  for (const upg of UPGRADES) {
+    upgrades[upg.id] = 0;
+  }
+  const moltPerks = {};
+  for (const perk of MOLT_PERKS) {
+    moltPerks[perk.id] = 0;
+  }
+
+  return {
+    version: SAVE_VERSION,
+    pearls: 0,
+    runPearls: 0,
+    lifetimePearls: 0,
+    ancientScales: 0,
+    totalMolts: 0,
+    totalResonances: 0,
+    bestCombo: 0,
+    turtleCounts,
+    upgrades,
+    moltPerks,
+    muted: false,
+    lastSavedAt: nowMs,
+  };
+}
+
+export function serializeSave(state, nowMs = Date.now()) {
+  const payload = {
+    version: SAVE_VERSION,
+    pearls: sanitizeNonNegative(state.pearls),
+    runPearls: sanitizeNonNegative(state.runPearls),
+    lifetimePearls: sanitizeNonNegative(state.lifetimePearls),
+    ancientScales: Math.floor(sanitizeNonNegative(state.ancientScales)),
+    totalMolts: Math.floor(sanitizeNonNegative(state.totalMolts)),
+    totalResonances: Math.floor(sanitizeNonNegative(state.totalResonances)),
+    bestCombo: Math.floor(sanitizeNonNegative(state.bestCombo)),
+    turtleCounts: { ...state.turtleCounts },
+    upgrades: { ...state.upgrades },
+    moltPerks: { ...state.moltPerks },
+    muted: Boolean(state.muted),
+    lastSavedAt: Number.isFinite(nowMs) ? nowMs : Date.now(),
+  };
+  return JSON.stringify(payload);
+}
+
+export function parseSave(rawJson, nowMs = Date.now()) {
+  const base = createInitialPersistentState(nowMs);
+  if (typeof rawJson !== 'string' || !rawJson.trim()) {
+    return { state: base, recovered: false };
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { state: base, recovered: true };
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return { state: base, recovered: true };
+  }
+
+  const next = createInitialPersistentState(nowMs);
+  next.pearls = sanitizeNonNegative(parsed.pearls);
+  next.runPearls = sanitizeNonNegative(parsed.runPearls);
+  next.lifetimePearls = Math.max(next.runPearls, sanitizeNonNegative(parsed.lifetimePearls));
+  next.ancientScales = Math.floor(sanitizeNonNegative(parsed.ancientScales));
+  next.totalMolts = Math.floor(sanitizeNonNegative(parsed.totalMolts));
+  next.totalResonances = Math.floor(sanitizeNonNegative(parsed.totalResonances));
+  next.bestCombo = Math.floor(sanitizeNonNegative(parsed.bestCombo));
+  next.muted = Boolean(parsed.muted);
+  next.lastSavedAt = Number.isFinite(parsed.lastSavedAt) ? parsed.lastSavedAt : nowMs;
+
+  if (parsed.turtleCounts && typeof parsed.turtleCounts === 'object') {
+    let totalTurtles = 0;
+    for (const spec of TURTLE_SPECIES) {
+      const val = Math.min(
+        spec.maxCount,
+        Math.floor(sanitizeNonNegative(parsed.turtleCounts[spec.id]))
+      );
+      next.turtleCounts[spec.id] = val;
+      totalTurtles += val;
+    }
+    if (totalTurtles === 0) {
+      next.turtleCounts.dasher = 1;
+    }
+  }
+
+  if (parsed.upgrades && typeof parsed.upgrades === 'object') {
+    for (const upg of UPGRADES) {
+      next.upgrades[upg.id] = Math.min(
+        upg.maxLevel,
+        Math.floor(sanitizeNonNegative(parsed.upgrades[upg.id]))
+      );
+    }
+  }
+
+  if (parsed.moltPerks && typeof parsed.moltPerks === 'object') {
+    for (const perk of MOLT_PERKS) {
+      next.moltPerks[perk.id] = Math.min(
+        perk.maxLevel,
+        Math.floor(sanitizeNonNegative(parsed.moltPerks[perk.id]))
+      );
+    }
+  }
+
+  return { state: next, recovered: false };
+}

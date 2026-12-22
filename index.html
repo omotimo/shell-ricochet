@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>SHELL RICOCHET — 甲羅連鎖インクリメンタル</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="top-bar">
+        <div class="brand-group">
+          <h1 class="game-title">SHELL RICOCHET</h1>
+          <span id="tier-badge" class="tier-badge">小さな庭池</span>
+        </div>
+        <div class="stats-strip">
+          <div class="stat-pill primary">
+            <span class="stat-label">真珠</span>
+            <strong id="stat-pearls" class="stat-value">0</strong>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">ペース</span>
+            <strong id="stat-rate" class="stat-value">0/秒</strong>
+          </div>
+          <div class="stat-pill gold">
+            <span class="stat-label">古鱗</span>
+            <strong id="stat-scales" class="stat-value">0枚</strong>
+          </div>
+          <div class="stat-pill combo">
+            <span class="stat-label">連鎖</span>
+            <strong id="stat-combo" class="stat-value">—</strong>
+          </div>
+        </div>
+        <div class="action-strip">
+          <button id="btn-molt" type="button" class="pill-btn molt-btn">脱皮</button>
+          <button id="btn-mute" type="button" class="pill-btn">音ON</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="arena-column">
+          <div id="fever-box" class="fever-box">
+            <div class="fever-track">
+              <div id="fever-fill" class="fever-fill"></div>
+            </div>
+            <div id="fever-label" class="fever-label">甲羅フィーバー 0%</div>
+          </div>
+
+          <div class="canvas-frame">
+            <canvas id="pond-canvas" aria-label="亀の池アリーナ"></canvas>
+            <div class="arena-hint">池をタップして波紋で亀を弾き、亀同士の「甲羅共鳴」を狙おう</div>
+          </div>
+
+          <div class="tier-progress-wrap">
+            <div class="tier-progress-track">
+              <div id="tier-progress-fill" class="tier-progress-fill"></div>
+            </div>
+            <div id="tier-progress-label" class="tier-progress-label">次の進化まで...</div>
+          </div>
+        </section>
+
+        <aside class="shop-column">
+          <nav class="shop-tabs" aria-label="ショップ切り替え">
+            <button type="button" class="tab-btn active" data-tab="turtles">亀を呼ぶ</button>
+            <button type="button" class="tab-btn" data-tab="upgrades">池を強化</button>
+            <button type="button" class="tab-btn" data-tab="molt">甲羅脱皮</button>
+          </nav>
+          <div id="shop-list" class="shop-list"></div>
+        </aside>
+      </main>
+    </div>
+
+    <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
