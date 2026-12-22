@@ -12,26 +12,35 @@
     <div id="hud-layer">
       <header class="top-hud">
         <div class="hud-left">
-          <div class="brand-chip">
-            <span class="game-title">SHELL RICOCHET</span>
-            <span id="tier-badge" class="tier-badge">小さな庭池</span>
+          <div class="hud-top-row">
+            <div class="brand-chip">
+              <span class="game-title">SHELL RICOCHET</span>
+              <span id="tier-badge" class="tier-badge">小さな庭池</span>
+            </div>
+            <div class="stats-strip">
+              <div class="stat-pill primary">
+                <span class="stat-label">真珠</span>
+                <strong id="stat-pearls" class="stat-value">0</strong>
+              </div>
+              <div class="stat-pill gold">
+                <span class="stat-label">古鱗</span>
+                <strong id="stat-scales" class="stat-value">0枚</strong>
+              </div>
+            </div>
           </div>
-          <div class="stats-strip">
-            <div class="stat-pill primary">
-              <span class="stat-label">真珠</span>
-              <strong id="stat-pearls" class="stat-value">0</strong>
+
+          <div class="bars-overlay">
+            <div id="fever-box" class="fever-box">
+              <div class="fever-track">
+                <div id="fever-fill" class="fever-fill"></div>
+              </div>
+              <div id="fever-label" class="fever-label">甲羅フィーバー 0%</div>
             </div>
-            <div class="stat-pill">
-              <span class="stat-label">ペース</span>
-              <strong id="stat-rate" class="stat-value">0/秒</strong>
-            </div>
-            <div class="stat-pill gold">
-              <span class="stat-label">古鱗</span>
-              <strong id="stat-scales" class="stat-value">0枚</strong>
-            </div>
-            <div class="stat-pill combo">
-              <span class="stat-label">連鎖</span>
-              <strong id="stat-combo" class="stat-value">—</strong>
+            <div class="tier-progress-mini">
+              <div class="tier-progress-track">
+                <div id="tier-progress-fill" class="tier-progress-fill"></div>
+              </div>
+              <span id="tier-progress-label" class="tier-progress-label">次の進化まで...</span>
             </div>
           </div>
         </div>
@@ -41,21 +50,6 @@
           <button id="btn-reset" type="button" class="icon-pill-btn" title="データ初期化">初期化</button>
         </div>
       </header>
-
-      <div class="bars-overlay">
-        <div id="fever-box" class="fever-box">
-          <div class="fever-track">
-            <div id="fever-fill" class="fever-fill"></div>
-          </div>
-          <div id="fever-label" class="fever-label">甲羅フィーバー 0%</div>
-        </div>
-        <div class="tier-progress-mini">
-          <div class="tier-progress-track">
-            <div id="tier-progress-fill" class="tier-progress-fill"></div>
-          </div>
-          <span id="tier-progress-label" class="tier-progress-label">次の進化まで...</span>
-        </div>
-      </div>
 
       <aside id="shop-drawer" class="shop-drawer" aria-label="強化パネル" hidden>
         <div class="drawer-header">

@@ -17,7 +17,6 @@ import {
   getUpgradeCost,
 } from '../engine/economy.js';
 import { formatInteger, formatMultiplier, formatNumber } from '../engine/format.js';
-import { getRollingPearlsPerSec } from '../engine/simulation.js';
 
 const TAB_TITLES = {
   turtles: '亀を呼ぶ',
@@ -31,9 +30,7 @@ const TAB_ORDER = ['turtles', 'turtleUpgrades', 'upgrades', 'molt'];
 export function createHud(callbacks) {
   const els = {
     pearls: document.getElementById('stat-pearls'),
-    rate: document.getElementById('stat-rate'),
     scales: document.getElementById('stat-scales'),
-    combo: document.getElementById('stat-combo'),
     tierBadge: document.getElementById('tier-badge'),
     tierProgress: document.getElementById('tier-progress-fill'),
     tierProgressLabel: document.getElementById('tier-progress-label'),
@@ -286,9 +283,7 @@ export function createHud(callbacks) {
 
   function update(sim, forceShopRebuild = false) {
     els.pearls.textContent = formatNumber(sim.pearls);
-    els.rate.textContent = `${formatNumber(getRollingPearlsPerSec(sim))}/秒`;
     els.scales.textContent = `${formatInteger(sim.ancientScales)}枚`;
-    els.combo.textContent = sim.combo > 1 ? `${sim.combo} CHAIN` : '—';
 
     const tier = getPondTier(sim.lifetimePearls);
     const nextTier = getNextPondTier(sim.lifetimePearls);

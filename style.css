@@ -60,6 +60,13 @@ body {
 
 .hud-left {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.hud-top-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
@@ -97,13 +104,14 @@ body {
 .stats-strip {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
 
 .stat-pill {
   display: flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 6px;
   padding: 6px 11px;
   border-radius: 999px;
   background: var(--glass-bg);
@@ -112,24 +120,31 @@ body {
 }
 
 .stat-pill.primary {
-  border-color: rgba(94, 234, 212, 0.55);
+  padding: 6px 16px;
+  border-color: rgba(94, 234, 212, 0.78);
+  background: rgba(5, 32, 36, 0.88);
+  box-shadow: 0 4px 16px rgba(52, 211, 153, 0.22);
+}
+
+.stat-pill.primary .stat-value {
+  font-size: 1.65rem;
+  line-height: 1.05;
+  font-weight: 900;
+  color: #ecfeff;
+  text-shadow: 0 0 12px rgba(94, 234, 212, 0.45);
 }
 
 .stat-pill.gold {
-  border-color: rgba(253, 224, 71, 0.48);
-}
-
-.stat-pill.combo {
-  border-color: rgba(244, 114, 182, 0.48);
+  border-color: rgba(253, 224, 71, 0.55);
 }
 
 .stat-label {
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   color: var(--text-muted);
 }
 
 .stat-value {
-  font-size: 0.98rem;
+  font-size: 1.02rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
@@ -159,19 +174,15 @@ body {
 }
 
 .bars-overlay {
-  position: absolute;
-  top: 58px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(440px, calc(100vw - 24px));
+  width: min(220px, 58vw);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .fever-box {
-  padding: 5px 10px;
-  border-radius: 12px;
+  padding: 4px 8px;
+  border-radius: 10px;
   background: var(--glass-bg);
   border: 1px solid var(--panel-border);
   backdrop-filter: blur(6px);
@@ -179,11 +190,11 @@ body {
 
 .fever-box.fever-active {
   border-color: var(--accent-gold);
-  box-shadow: 0 0 18px rgba(250, 204, 21, 0.5);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.5);
 }
 
 .fever-track {
-  height: 8px;
+  height: 5px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
@@ -202,25 +213,25 @@ body {
 }
 
 .fever-label {
-  margin-top: 3px;
-  font-size: 0.72rem;
+  margin-top: 2px;
+  font-size: 0.64rem;
   font-weight: 800;
   color: var(--accent-gold);
-  text-align: center;
+  text-align: left;
 }
 
 .tier-progress-mini {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 10px;
+  gap: 6px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(4, 22, 24, 0.62);
+  background: rgba(4, 22, 24, 0.56);
 }
 
 .tier-progress-track {
   flex: 1;
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
@@ -234,7 +245,7 @@ body {
 }
 
 .tier-progress-label {
-  font-size: 0.7rem;
+  font-size: 0.62rem;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -527,8 +538,12 @@ body {
     display: none;
   }
 
+  .stat-pill.primary .stat-value {
+    font-size: 1.35rem;
+  }
+
   .bars-overlay {
-    top: 56px;
+    width: min(195px, 60vw);
   }
 
   .shop-drawer {
@@ -636,6 +651,14 @@ body {
     padding: 4px 9px;
   }
 
+  .stat-pill.primary {
+    padding: 4px 12px;
+  }
+
+  .stat-pill.primary .stat-value {
+    font-size: 1.25rem;
+  }
+
   .stat-value {
     font-size: 0.86rem;
   }
@@ -647,21 +670,20 @@ body {
   }
 
   .bars-overlay {
-    top: max(42px, calc(env(safe-area-inset-top) + 36px));
-    width: min(340px, 50vw);
+    width: min(195px, 44vw);
   }
 
   .fever-box {
-    padding: 3px 8px;
+    padding: 3px 7px;
   }
 
   .fever-track {
-    height: 6px;
+    height: 4px;
   }
 
   .fever-label,
   .tier-progress-label {
-    font-size: 0.66rem;
+    font-size: 0.6rem;
   }
 
   .icon-dock {
