@@ -137,11 +137,12 @@ function bootstrap() {
 
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const vw = Math.max(320, window.innerWidth);
-    const vh = Math.max(320, window.innerHeight);
-    // Keep 1:1 square pixels and large, readable turtles on both mobile portrait & landscape
+    const rect = canvas.getBoundingClientRect();
+    const vw = Math.max(320, Math.round(rect.width || window.innerWidth));
+    const vh = Math.max(260, Math.round(rect.height || window.innerHeight));
+    // Keep 1:1 square pixels and exact touch-to-canvas alignment across portrait & landscape
     const shortSide = Math.min(vw, vh);
-    const targetShort = shortSide < 700 ? 680 : 820;
+    const targetShort = shortSide < 700 ? 640 : 820;
     const scale = Math.max(targetShort / shortSide, 1.0);
     const logicalW = Math.round(vw * scale);
     const logicalH = Math.round(vh * scale);
@@ -153,6 +154,14 @@ function bootstrap() {
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', () => window.setTimeout(resizeCanvas, 120));
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', resizeCanvas);
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => resizeCanvas());
+    ro.observe(canvas);
+  }
 
   function toArenaCoords(ev) {
     const rect = canvas.getBoundingClientRect();
