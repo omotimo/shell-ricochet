@@ -13,6 +13,8 @@ import {
   findSlingshotTurtle,
   performMolt,
   setArenaSize,
+  setSafeMargins,
+  setStage,
   stepSimulation,
   triggerLaunchPulse,
   triggerSlingshotLaunch,
@@ -108,6 +110,15 @@ function bootstrap() {
         hud.update(sim, true);
       }
     },
+    onSelectStage(stageId) {
+      audio.unlock();
+      if (setStage(sim, stageId)) {
+        audio.playPurchase();
+        vibrateSafe(10);
+        saveNow();
+        hud.update(sim, true);
+      }
+    },
     onMoltClick() {
       audio.unlock();
       const reward = performMolt(sim);
@@ -152,6 +163,16 @@ function bootstrap() {
     canvas.width = Math.round(vw * dpr);
     canvas.height = Math.round(vh * dpr);
     ctx.setTransform((vw * dpr) / sim.width, 0, 0, (vh * dpr) / sim.height, 0, 0);
+
+    const topHudEl = document.querySelector('.top-hud');
+    const topHudPx = topHudEl ? topHudEl.getBoundingClientRect().bottom : 96;
+    const bottomDockPx = 60;
+    setSafeMargins(sim, {
+      top: Math.round((topHudPx + 14) * scale),
+      bottom: Math.round(bottomDockPx * scale),
+      left: Math.round(18 * scale),
+      right: Math.round(18 * scale),
+    });
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
@@ -229,6 +250,8 @@ function bootstrap() {
     audio.unlock();
     if (hud.isDrawerOpen()) {
       hud.closeDrawer();
+    } else {
+      hud.hideDockIfIdle();
     }
     if (aimState.pointerId !== null) return;
 
@@ -318,6 +341,7 @@ function bootstrap() {
     const events = drainEvents(sim);
     for (const ev of events) {
       if (ev.type === 'pulse') audio.playPulse();
+      else if (ev.type === 'bumper_hit') audio.playBumper();
       else if (ev.type === 'slingshot_launch') audio.playSlingshot(ev.power);
       else if (ev.type === 'gem_collect') audio.playGem(ev.combo, ev.isGolden);
       else if (ev.type === 'shell_resonance') {
@@ -330,9 +354,6 @@ function bootstrap() {
       } else if (ev.type === 'fever_start') {
         audio.playFeverStart();
         vibrateSafe([18, 25, 18]);
-      } else if (ev.type === 'achievement') {
-        audio.playAchievement();
-        hud.showToast(`実績解除「${ev.title}」ボーナス +${formatNumber(ev.reward)} 真珠！`);
       }
     }
 

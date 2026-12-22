@@ -1,5 +1,6 @@
 import { getPondTier, getSpeciesById } from '../engine/economy.js';
 import { formatNumber } from '../engine/format.js';
+import { getStageObstacles } from '../engine/simulation.js';
 
 const CUTE_FONT = "'Hiragino Maru Gothic ProN', 'YuGothic', ui-rounded, system-ui, sans-serif";
 
@@ -46,6 +47,9 @@ export function renderPond(ctx, sim, aimState = null) {
 
   // Cute decorative lily pads & tiny lotus flowers near corners
   drawLilyPads(ctx, width, height, time, tier, isFever);
+
+  // Playable stage obstacles (bumpers / islands / star pinball)
+  drawStageObstacles(ctx, sim, time);
 
   // Soft animated water caustic rings
   ctx.save();
@@ -284,6 +288,84 @@ export function renderPond(ctx, sim, aimState = null) {
   }
 
   ctx.restore();
+}
+
+function drawStageObstacles(ctx, sim, time) {
+  const obstacles = getStageObstacles(sim);
+  if (obstacles.length === 0) return;
+  for (let i = 0; i < obstacles.length; i += 1) {
+    const obs = obstacles[i];
+    const pulse = 1 + Math.sin(time * 3.5 + i * 1.4) * 0.04;
+    const r = obs.radius * pulse;
+    ctx.save();
+    ctx.translate(obs.x, obs.y);
+
+    if (obs.kind === 'island') {
+      ctx.fillStyle = 'rgba(220, 255, 245, 0.24)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5ee8a7';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.82, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffb3d9';
+      for (let k = 0; k < 5; k += 1) {
+        ctx.save();
+        ctx.rotate((Math.PI * 2 * k) / 5);
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.28, r * 0.16, r * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#fff59d';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (obs.kind === 'star') {
+      ctx.fillStyle = 'rgba(255, 240, 150, 0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = obs.color;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      drawSparkle(ctx, 0, 0, r * 0.56);
+    } else {
+      ctx.fillStyle = 'rgba(255, 180, 220, 0.28)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff9ed2';
+      ctx.strokeStyle = '#fff5fb';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffd6ec';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.25, -r * 0.25, r * 0.22, r * 0.12, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 }
 
 function drawSparkle(ctx, x, y, size) {

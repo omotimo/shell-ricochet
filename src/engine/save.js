@@ -1,7 +1,8 @@
-import { ACHIEVEMENTS, MOLT_PERKS, SAVE_VERSION, TURTLE_SPECIES, TURTLE_UPGRADES, UPGRADES } from '../data/gameConfig.js';
+import { ACHIEVEMENTS, MOLT_PERKS, SAVE_VERSION, STAGES, TURTLE_SPECIES, TURTLE_UPGRADES, UPGRADES } from '../data/gameConfig.js';
 import { sanitizeNonNegative } from './economy.js';
 
 const VALID_ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map((a) => a.id));
+const VALID_STAGE_IDS = new Set(STAGES.map((s) => s.id));
 
 export function createInitialPersistentState(nowMs = Date.now()) {
   const turtleCounts = {};
@@ -36,6 +37,7 @@ export function createInitialPersistentState(nowMs = Date.now()) {
     turtleUpgrades,
     upgrades,
     moltPerks,
+    stageId: 'garden',
     muted: false,
     lastSavedAt: nowMs,
   };
@@ -59,6 +61,7 @@ export function serializeSave(state, nowMs = Date.now()) {
     turtleUpgrades: { ...state.turtleUpgrades },
     upgrades: { ...state.upgrades },
     moltPerks: { ...state.moltPerks },
+    stageId: VALID_STAGE_IDS.has(state.stageId) ? state.stageId : 'garden',
     muted: Boolean(state.muted),
     lastSavedAt: Number.isFinite(nowMs) ? nowMs : Date.now(),
   };
@@ -96,6 +99,7 @@ export function parseSave(rawJson, nowMs = Date.now()) {
       new Set(parsed.unlockedAchievements.filter((id) => typeof id === 'string' && VALID_ACHIEVEMENT_IDS.has(id)))
     );
   }
+  next.stageId = typeof parsed.stageId === 'string' && VALID_STAGE_IDS.has(parsed.stageId) ? parsed.stageId : 'garden';
   next.muted = Boolean(parsed.muted);
   next.lastSavedAt = Number.isFinite(parsed.lastSavedAt) ? parsed.lastSavedAt : nowMs;
 

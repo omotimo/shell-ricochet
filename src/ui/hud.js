@@ -1,6 +1,7 @@
 import {
   MOLT_PERKS,
   MOLT_THRESHOLD,
+  STAGES,
   TURTLE_SPECIES,
   TURTLE_UPGRADES,
   UPGRADES,
@@ -21,16 +22,15 @@ import { formatInteger, formatMultiplier, formatNumber } from '../engine/format.
 const TAB_TITLES = {
   turtles: '亀を呼ぶ',
   turtleUpgrades: '亀を強化',
-  upgrades: '池を強化',
+  upgrades: '池・ステージ',
   molt: '甲羅脱皮（転生）',
 };
-
-const TAB_ORDER = ['turtles', 'turtleUpgrades', 'upgrades', 'molt'];
 
 export function createHud(callbacks) {
   const els = {
     pearls: document.getElementById('stat-pearls'),
     scales: document.getElementById('stat-scales'),
+    scalesPill: document.getElementById('stat-scales-pill'),
     tierBadge: document.getElementById('tier-badge'),
     tierProgress: document.getElementById('tier-progress-fill'),
     tierProgressLabel: document.getElementById('tier-progress-label'),
@@ -41,7 +41,10 @@ export function createHud(callbacks) {
     drawerTitle: document.getElementById('drawer-title'),
     closeDrawerBtn: document.getElementById('btn-close-drawer'),
     shopList: document.getElementById('shop-list'),
+    dock: document.getElementById('icon-dock'),
+    dockPeekBtn: document.getElementById('dock-peek-btn'),
     dockButtons: Array.from(document.querySelectorAll('.dock-btn')),
+    moltDockBtn: document.querySelector('.dock-btn[data-tab="molt"]'),
     badges: {
       turtles: document.querySelector('[data-badge="turtles"]'),
       turtleUpgrades: document.querySelector('[data-badge="turtleUpgrades"]'),
@@ -53,10 +56,20 @@ export function createHud(callbacks) {
     hintPill: document.getElementById('hint-pill'),
   };
 
-  // Start closed so the full-screen pond is unobstructed immediately
   let openTab = null;
   let lastShopKey = '';
   let toastTimeoutId = 0;
+  let dockManuallyShown = false;
+  let lastAnyAffordable = false;
+  let lastMoltUnlocked = false;
+
+  function syncDockVisibility() {
+    const showDock = lastAnyAffordable || openTab !== null || dockManuallyShown;
+    els.dock?.classList.toggle('dock-hidden', !showDock);
+    if (els.dockPeekBtn) {
+      els.dockPeekBtn.hidden = showDock;
+    }
+  }
 
   function setOpenTab(nextTab) {
     openTab = nextTab;
@@ -70,6 +83,7 @@ export function createHud(callbacks) {
     els.dockButtons.forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === openTab);
     });
+    syncDockVisibility();
     callbacks.onTabChange();
   }
 
@@ -80,21 +94,35 @@ export function createHud(callbacks) {
     });
   });
 
+  if (els.dockPeekBtn) {
+    els.dockPeekBtn.addEventListener('click', () => {
+      dockManuallyShown = true;
+      syncDockVisibility();
+    });
+  }
+
   if (els.closeDrawerBtn) {
-    els.closeDrawerBtn.addEventListener('click', () => setOpenTab(null));
+    els.closeDrawerBtn.addEventListener('click', () => {
+      dockManuallyShown = false;
+      setOpenTab(null);
+    });
   }
 
   window.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape' && openTab !== null) {
+    if (ev.key === 'Escape' && (openTab !== null || dockManuallyShown)) {
+      dockManuallyShown = false;
       setOpenTab(null);
     } else if (ev.key === 'Tab') {
       ev.preventDefault();
+      const order = lastMoltUnlocked
+        ? ['turtles', 'turtleUpgrades', 'upgrades', 'molt']
+        : ['turtles', 'turtleUpgrades', 'upgrades'];
       if (openTab === null) {
-        setOpenTab(TAB_ORDER[0]);
+        setOpenTab(order[0]);
       } else {
-        const idx = TAB_ORDER.indexOf(openTab);
-        const nextIdx = (idx + 1) % TAB_ORDER.length;
-        setOpenTab(TAB_ORDER[nextIdx]);
+        const idx = order.indexOf(openTab);
+        const nextIdx = (idx + 1) % order.length;
+        setOpenTab(order[nextIdx]);
       }
     }
   });
@@ -116,6 +144,10 @@ export function createHud(callbacks) {
     }, 4200);
   }
 
+  function isMoltUnlocked(sim) {
+    return sim.ancientScales > 0 || sim.totalMolts > 0 || calculateMoltReward(sim.runPearls) > 0;
+  }
+
   function computeShopKey(sim) {
     if (openTab === null) return '';
     if (openTab === 'turtles') {
@@ -133,7 +165,9 @@ export function createHud(callbacks) {
       }).join(',')}`;
     }
     if (openTab === 'upgrades') {
-      return `u:${UPGRADES.map((u) => {
+      const stageKey = sim.stageId || 'garden';
+      const moltFlag = isMoltUnlocked(sim) ? 1 : 0;
+      return `u:${stageKey}:${moltFlag}:${UPGRADES.map((u) => {
         const l = sim.upgrades[u.id] || 0;
         const ok = l < u.maxLevel && sim.pearls >= getUpgradeCost(u.id, l) ? 1 : 0;
         return `${l}_${ok}`;
@@ -149,6 +183,14 @@ export function createHud(callbacks) {
   }
 
   function updateBadges(sim) {
+    const moltUnlocked = isMoltUnlocked(sim);
+    lastMoltUnlocked = moltUnlocked;
+    if (els.scalesPill) els.scalesPill.hidden = !moltUnlocked;
+    if (els.moltDockBtn) els.moltDockBtn.hidden = !moltUnlocked;
+    if (!moltUnlocked && openTab === 'molt') {
+      setOpenTab(null);
+    }
+
     const canBuyTurtle = TURTLE_SPECIES.some((spec) => {
       const count = sim.turtleCounts[spec.id] || 0;
       return count < spec.maxCount && sim.pearls >= getTurtleCost(spec.id, count);
@@ -162,11 +204,12 @@ export function createHud(callbacks) {
       return lvl < upg.maxLevel && sim.pearls >= getUpgradeCost(upg.id, lvl);
     });
     const canMoltOrPerk =
-      calculateMoltReward(sim.runPearls) > 0 ||
-      MOLT_PERKS.some((perk) => {
-        const lvl = sim.moltPerks[perk.id] || 0;
-        return lvl < perk.maxLevel && sim.ancientScales >= getMoltPerkCost(perk.id, lvl);
-      });
+      moltUnlocked &&
+      (calculateMoltReward(sim.runPearls) > 0 ||
+        MOLT_PERKS.some((perk) => {
+          const lvl = sim.moltPerks[perk.id] || 0;
+          return lvl < perk.maxLevel && sim.ancientScales >= getMoltPerkCost(perk.id, lvl);
+        }));
 
     const flags = {
       turtles: canBuyTurtle,
@@ -182,6 +225,17 @@ export function createHud(callbacks) {
       const tab = btn.dataset.tab;
       btn.classList.toggle('has-affordable', Boolean(flags[tab]));
     }
+
+    lastAnyAffordable = canBuyTurtle || canBuyTurtleUpgrade || canBuyUpgrade || canMoltOrPerk;
+    syncDockVisibility();
+  }
+
+  function appendResetFooter() {
+    const resetFooter = document.createElement('div');
+    resetFooter.className = 'reset-footer';
+    resetFooter.innerHTML = `<button type="button" class="reset-danger-btn">セーブデータ初期化</button>`;
+    resetFooter.querySelector('.reset-danger-btn')?.addEventListener('click', () => callbacks.onResetClick());
+    els.shopList.appendChild(resetFooter);
   }
 
   function renderShop(sim) {
@@ -253,6 +307,27 @@ export function createHud(callbacks) {
     }
 
     if (openTab === 'upgrades') {
+      const stageBox = document.createElement('div');
+      stageBox.className = 'stage-picker-box';
+      const currentStage = STAGES.find((s) => s.id === sim.stageId) || STAGES[0];
+      stageBox.innerHTML = `
+        <div class="stage-picker-header">
+          <span class="stage-picker-title">ステージ切替</span>
+          <span class="stage-picker-desc">${currentStage.desc}</span>
+        </div>
+        <div class="stage-picker-grid"></div>
+      `;
+      const grid = stageBox.querySelector('.stage-picker-grid');
+      for (const st of STAGES) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `stage-chip ${st.id === currentStage.id ? 'active' : ''}`;
+        chip.textContent = st.shortName;
+        chip.addEventListener('click', () => callbacks.onSelectStage(st.id));
+        grid.appendChild(chip);
+      }
+      els.shopList.appendChild(stageBox);
+
       for (const upg of UPGRADES) {
         const level = sim.upgrades[upg.id] || 0;
         const isMax = level >= upg.maxLevel;
@@ -277,6 +352,9 @@ export function createHud(callbacks) {
         `;
         btn.addEventListener('click', () => callbacks.onBuyUpgrade(upg.id));
         els.shopList.appendChild(btn);
+      }
+      if (!isMoltUnlocked(sim)) {
+        appendResetFooter();
       }
       els.shopList.scrollTop = prevScroll;
       return;
@@ -328,11 +406,7 @@ export function createHud(callbacks) {
       els.shopList.appendChild(btn);
     }
 
-    const resetFooter = document.createElement('div');
-    resetFooter.className = 'reset-footer';
-    resetFooter.innerHTML = `<button type="button" class="reset-danger-btn">セーブデータ初期化</button>`;
-    resetFooter.querySelector('.reset-danger-btn')?.addEventListener('click', () => callbacks.onResetClick());
-    els.shopList.appendChild(resetFooter);
+    appendResetFooter();
     els.shopList.scrollTop = prevScroll;
   }
 
@@ -382,6 +456,15 @@ export function createHud(callbacks) {
     showToast,
     dismissHint,
     isDrawerOpen: () => openTab !== null,
-    closeDrawer: () => setOpenTab(null),
+    closeDrawer: () => {
+      dockManuallyShown = false;
+      setOpenTab(null);
+    },
+    hideDockIfIdle: () => {
+      if (dockManuallyShown && openTab === null) {
+        dockManuallyShown = false;
+        syncDockVisibility();
+      }
+    },
   };
 }

@@ -5,6 +5,7 @@ import {
   BOSS_LOTUS_CONFIG,
   FEVER_CONFIG,
   SLINGSHOT_CONFIG,
+  STAGES,
   TURTLE_SPECIES,
 } from '../data/gameConfig.js';
 import {
@@ -95,6 +96,7 @@ export function createGameSimulation(initialPersistent = null, rng = Math.random
     ...persistent,
     width: ARENA_WIDTH,
     height: ARENA_HEIGHT,
+    safeMargins: { top: 120, bottom: 84, left: 28, right: 28 },
     turtles: [],
     gems: [],
     shards: [],
@@ -129,23 +131,132 @@ export function createGameSimulation(initialPersistent = null, rng = Math.random
   return sim;
 }
 
+export function getStageObstacles(sim) {
+  const stageId = sim.stageId || 'garden';
+  if (stageId === 'garden') return [];
+  const m = sim.safeMargins || { top: 120, bottom: 84, left: 28, right: 28 };
+  const playW = Math.max(200, sim.width - m.left - m.right);
+  const playH = Math.max(200, sim.height - m.top - m.bottom);
+  const cx = m.left + playW * 0.5;
+  const cy = m.top + playH * 0.5;
+  const minDim = Math.min(playW, playH);
+  const isPortrait = sim.height > sim.width;
+
+  if (stageId === 'lotus_bumpers') {
+    const r = Math.max(22, Math.min(34, minDim * 0.066));
+    const spreadX = playW * (isPortrait ? 0.24 : 0.22);
+    const spreadY = playH * (isPortrait ? 0.18 : 0.22);
+    return [
+      { x: cx, y: cy - spreadY, radius: r, kind: 'bumper', boost: 1.25, color: '#ff9ed2' },
+      { x: cx - spreadX, y: cy + spreadY * 0.85, radius: r, kind: 'bumper', boost: 1.25, color: '#ff9ed2' },
+      { x: cx + spreadX, y: cy + spreadY * 0.85, radius: r, kind: 'bumper', boost: 1.25, color: '#ff9ed2' },
+    ];
+  }
+
+  if (stageId === 'twin_islands') {
+    const r = Math.max(30, Math.min(46, minDim * 0.092));
+    if (isPortrait) {
+      return [
+        { x: cx - playW * 0.24, y: cy - playH * 0.16, radius: r, kind: 'island', boost: 1.08, color: '#6ee7b7' },
+        { x: cx + playW * 0.24, y: cy + playH * 0.16, radius: r, kind: 'island', boost: 1.08, color: '#6ee7b7' },
+      ];
+    }
+    return [
+      { x: cx - playW * 0.24, y: cy, radius: r, kind: 'island', boost: 1.08, color: '#6ee7b7' },
+      { x: cx + playW * 0.24, y: cy, radius: r, kind: 'island', boost: 1.08, color: '#6ee7b7' },
+    ];
+  }
+
+  if (stageId === 'star_pinball') {
+    const r = Math.max(19, Math.min(28, minDim * 0.055));
+    const dx = playW * (isPortrait ? 0.25 : 0.22);
+    const dy = playH * (isPortrait ? 0.22 : 0.25);
+    return [
+      { x: cx, y: cy - dy, radius: r, kind: 'star', boost: 1.3, color: '#ffe066' },
+      { x: cx, y: cy + dy, radius: r, kind: 'star', boost: 1.3, color: '#ffe066' },
+      { x: cx - dx, y: cy, radius: r, kind: 'star', boost: 1.3, color: '#93e5ff' },
+      { x: cx + dx, y: cy, radius: r, kind: 'star', boost: 1.3, color: '#93e5ff' },
+    ];
+  }
+
+  return [];
+}
+
+function clampEntityToPlayfield(sim, entity, pad) {
+  const m = sim.safeMargins || { top: 120, bottom: 84, left: 28, right: 28 };
+  const minX = Math.min(sim.width * 0.45, m.left + pad);
+  const maxX = Math.max(sim.width * 0.55, sim.width - m.right - pad);
+  const minY = Math.min(sim.height * 0.45, m.top + pad);
+  const maxY = Math.max(sim.height * 0.55, sim.height - m.bottom - pad);
+  entity.x = Math.max(minX, Math.min(maxX, entity.x));
+  entity.y = Math.max(minY, Math.min(maxY, entity.y));
+}
+
+function resolveObstacleOverlap(sim, entity, extraPad = 6) {
+  const obstacles = getStageObstacles(sim);
+  for (const obs of obstacles) {
+    const dx = entity.x - obs.x;
+    const dy = entity.y - obs.y;
+    const minD = (entity.radius || 14) + obs.radius + extraPad;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < minD * minD) {
+      const d = Math.sqrt(d2) || 1;
+      entity.x = obs.x + (dx / d) * minD;
+      entity.y = obs.y + (dy / d) * minD;
+    }
+  }
+}
+
+export function setSafeMargins(sim, margins = {}) {
+  const top = Math.max(24, Math.min(sim.height * 0.35, Math.round(sanitizeNonNegative(margins.top, 120))));
+  const bottom = Math.max(24, Math.min(sim.height * 0.28, Math.round(sanitizeNonNegative(margins.bottom, 84))));
+  const left = Math.max(20, Math.min(sim.width * 0.2, Math.round(sanitizeNonNegative(margins.left, 28))));
+  const right = Math.max(20, Math.min(sim.width * 0.2, Math.round(sanitizeNonNegative(margins.right, 28))));
+  sim.safeMargins = { top, bottom, left, right };
+  for (const g of sim.gems) {
+    clampEntityToPlayfield(sim, g, g.radius + 8);
+    resolveObstacleOverlap(sim, g, 8);
+  }
+  if (sim.bossLotus) {
+    clampEntityToPlayfield(sim, sim.bossLotus, sim.bossLotus.radius + 14);
+    resolveObstacleOverlap(sim, sim.bossLotus, 16);
+  }
+}
+
+export function setStage(sim, stageId) {
+  if (!STAGES.some((s) => s.id === stageId)) return false;
+  sim.stageId = stageId;
+  for (const t of sim.turtles) {
+    resolveObstacleOverlap(sim, t, 4);
+  }
+  for (const g of sim.gems) {
+    resolveObstacleOverlap(sim, g, 8);
+    clampEntityToPlayfield(sim, g, g.radius + 8);
+  }
+  if (sim.bossLotus) {
+    resolveObstacleOverlap(sim, sim.bossLotus, 16);
+    clampEntityToPlayfield(sim, sim.bossLotus, sim.bossLotus.radius + 14);
+  }
+  return true;
+}
+
 export function setArenaSize(sim, width, height) {
-  const w = Math.max(480, Math.min(2400, Math.round(sanitizeNonNegative(width, ARENA_WIDTH))));
-  const h = Math.max(480, Math.min(2400, Math.round(sanitizeNonNegative(height, ARENA_HEIGHT))));
+  const w = Math.max(360, Math.min(2400, Math.round(sanitizeNonNegative(width, ARENA_WIDTH))));
+  const h = Math.max(360, Math.min(2400, Math.round(sanitizeNonNegative(height, ARENA_HEIGHT))));
   sim.width = w;
   sim.height = h;
   for (const t of sim.turtles) {
     t.x = Math.max(t.radius, Math.min(sim.width - t.radius, t.x));
     t.y = Math.max(t.radius, Math.min(sim.height - t.radius, t.y));
+    resolveObstacleOverlap(sim, t, 4);
   }
   for (const g of sim.gems) {
-    g.x = Math.max(24, Math.min(sim.width - 24, g.x));
-    g.y = Math.max(24, Math.min(sim.height - 24, g.y));
+    clampEntityToPlayfield(sim, g, g.radius + 8);
+    resolveObstacleOverlap(sim, g, 8);
   }
   if (sim.bossLotus) {
-    const br = sim.bossLotus.radius;
-    sim.bossLotus.x = Math.max(br + 24, Math.min(sim.width - br - 24, sim.bossLotus.x));
-    sim.bossLotus.y = Math.max(br + 24, Math.min(sim.height - br - 24, sim.bossLotus.y));
+    clampEntityToPlayfield(sim, sim.bossLotus, sim.bossLotus.radius + 14);
+    resolveObstacleOverlap(sim, sim.bossLotus, 16);
   }
 }
 
@@ -218,16 +329,28 @@ function spawnGem(sim) {
   const maxGems = getMaxGems(sim);
   if (sim.gems.length >= maxGems) return;
   const isGolden = sim.rng() < getGoldenGemChance(sim);
-  const marginX = 48;
-  const marginTop = 96;
-  const marginBottom = 110;
-  const x = marginX + sim.rng() * Math.max(10, sim.width - marginX * 2);
-  const y = marginTop + sim.rng() * Math.max(10, sim.height - marginTop - marginBottom);
+  const radius = isGolden ? 15 : 10 + sim.rng() * 3;
+  const m = sim.safeMargins || { top: 120, bottom: 84, left: 28, right: 28 };
+  const minX = Math.min(sim.width * 0.45, m.left + radius + 10);
+  const maxX = Math.max(sim.width * 0.55, sim.width - m.right - radius - 10);
+  const minY = Math.min(sim.height * 0.45, m.top + radius + 10);
+  const maxY = Math.max(sim.height * 0.55, sim.height - m.bottom - radius - 10);
+  const obstacles = getStageObstacles(sim);
+
+  let x = minX + sim.rng() * Math.max(10, maxX - minX);
+  let y = minY + sim.rng() * Math.max(10, maxY - minY);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const blocked = obstacles.some((o) => (x - o.x) ** 2 + (y - o.y) ** 2 < (radius + o.radius + 14) ** 2);
+    if (!blocked) break;
+    x = minX + sim.rng() * Math.max(10, maxX - minX);
+    y = minY + sim.rng() * Math.max(10, maxY - minY);
+  }
+
   sim.gems.push({
     id: sim.nextEntityId++,
     x,
     y,
-    radius: isGolden ? 15 : 10 + sim.rng() * 3,
+    radius,
     isGolden,
     valueFactor: isGolden ? 3 : 1,
     pulsePhase: sim.rng() * Math.PI * 2,
@@ -376,12 +499,20 @@ function shatterGemsInRadius(sim, cx, cy, radius, sourceTurtle, extraMult = 1) {
 
 function spawnBossLotus(sim) {
   const r = BOSS_LOTUS_CONFIG.radius;
-  const minX = Math.max(r + 40, sim.width * 0.18);
-  const maxX = Math.min(sim.width - r - 40, sim.width * 0.82);
-  const minY = Math.max(r + 40, sim.height * 0.24);
-  const maxY = Math.min(sim.height - r - 40, sim.height * 0.72);
-  const x = minX + sim.rng() * Math.max(10, maxX - minX);
-  const y = minY + sim.rng() * Math.max(10, maxY - minY);
+  const m = sim.safeMargins || { top: 120, bottom: 84, left: 28, right: 28 };
+  const minX = Math.min(sim.width * 0.45, Math.max(m.left + r + 18, sim.width * 0.18));
+  const maxX = Math.max(sim.width * 0.55, Math.min(sim.width - m.right - r - 18, sim.width * 0.82));
+  const minY = Math.min(sim.height * 0.45, Math.max(m.top + r + 24, sim.height * 0.24));
+  const maxY = Math.max(sim.height * 0.55, Math.min(sim.height - m.bottom - r - 24, sim.height * 0.76));
+  const obstacles = getStageObstacles(sim);
+  let x = minX + sim.rng() * Math.max(10, maxX - minX);
+  let y = minY + sim.rng() * Math.max(10, maxY - minY);
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const blocked = obstacles.some((o) => (x - o.x) ** 2 + (y - o.y) ** 2 < (r + o.radius + 22) ** 2);
+    if (!blocked) break;
+    x = minX + sim.rng() * Math.max(10, maxX - minX);
+    y = minY + sim.rng() * Math.max(10, maxY - minY);
+  }
   const scaledHp = BOSS_LOTUS_CONFIG.baseHp + Math.min(18, Math.floor(sim.turtles.length * 1.2));
 
   sim.bossLotus = {
@@ -980,6 +1111,41 @@ export function stepSimulation(sim, rawDt) {
     }
     if (bounced) {
       t.squash = 0.82;
+    }
+
+    const stageObstacles = getStageObstacles(sim);
+    for (const obs of stageObstacles) {
+      const odx = t.x - obs.x;
+      const ody = t.y - obs.y;
+      const minD = t.radius + obs.radius;
+      const od2 = odx * odx + ody * ody;
+      if (od2 > 0 && od2 <= minD * minD) {
+        const od = Math.sqrt(od2);
+        const nx = odx / od;
+        const ny = ody / od;
+        t.x = obs.x + nx * (minD + 1.5);
+        t.y = obs.y + ny * (minD + 1.5);
+        const dot = t.vx * nx + t.vy * ny;
+        if (dot < 0) {
+          t.vx = (t.vx - 2 * dot * nx) * obs.boost;
+          t.vy = (t.vy - 2 * dot * ny) * obs.boost;
+        }
+        t.squash = 1.28;
+        if (obs.kind !== 'island') {
+          t.spinVelocity = (sim.rng() > 0.5 ? 1 : -1) * 14;
+          pushRing(sim, {
+            x: obs.x,
+            y: obs.y,
+            radius: obs.radius * 0.9,
+            maxRadius: obs.radius * 2.1,
+            color: obs.color,
+            life: 0.26,
+            maxLife: 0.26,
+          });
+          spawnParticles(sim, t.x, t.y, obs.color, 5, 130);
+          pushEvent(sim, 'bumper_hit', { kind: obs.kind, x: obs.x, y: obs.y });
+        }
+      }
     }
 
     if (Math.abs(t.spinVelocity) > 0.4) {

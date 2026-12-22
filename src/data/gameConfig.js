@@ -266,6 +266,33 @@ export const BOSS_LOTUS_CONFIG = {
   bonusGemsOnBreak: 8,
 };
 
+export const STAGES = [
+  {
+    id: 'garden',
+    name: 'ひらけた庭池',
+    shortName: '庭池',
+    desc: '障害物なしの広々ステージ。のびのび連鎖！',
+  },
+  {
+    id: 'lotus_bumpers',
+    name: '蓮バンパー',
+    shortName: '蓮バンパー',
+    desc: '中央のピンクの蓮クッションで亀が弾んで加速！',
+  },
+  {
+    id: 'twin_islands',
+    name: 'ふたご島',
+    shortName: 'ふたご島',
+    desc: '2つの小島の間を亀が行き交い、甲羅共鳴が起きやすい！',
+  },
+  {
+    id: 'star_pinball',
+    name: '星ピンボール',
+    shortName: '星ピンボール',
+    desc: '4つの星バンパーでピンボールみたいに跳ね回る！',
+  },
+];
+
 export const ACHIEVEMENTS = [
   {
     id: 'first_resonance',

@@ -122,6 +122,9 @@ export function createSynthAudio(initialMuted = false) {
       playTone(320, 0.12, 'sine', 0.12, 0, 620);
       playTone(480, 0.1, 'triangle', 0.08, 0.02, 240);
     },
+    playBumper() {
+      playTone(620, 0.09, 'sine', 0.12, 0, 960);
+    },
     playSlingshot(power01 = 0.7) {
       const p = Math.max(0.1, Math.min(1, power01));
       playTone(260 + p * 120, 0.14, 'triangle', 0.15, 0, 680 + p * 260);

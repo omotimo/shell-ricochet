@@ -18,6 +18,10 @@
   padding: 0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   width: 100%;
@@ -301,12 +305,34 @@ button {
   transform: translate(-50%, 8px);
 }
 
-/* Ultra-compact cute capsule dock tucked snugly at bottom edge */
+.dock-peek-btn {
+  position: absolute;
+  left: 50%;
+  bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 253, 247, 0.56);
+  color: var(--text-main);
+  font-size: 0.64rem;
+  font-weight: 900;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.dock-peek-btn:active {
+  transform: translateX(-50%) scale(0.94);
+}
+
+/* Ultra-compact cute capsule dock that slides in from bottom when upgrades are ready */
 .icon-dock {
   position: absolute;
   left: 50%;
   bottom: max(8px, env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
+  transform: translate(-50%, 0);
   display: flex;
   gap: 5px;
   padding: 4px 6px;
@@ -316,6 +342,66 @@ button {
   box-shadow: 0 8px 24px rgba(10, 56, 66, 0.3);
   backdrop-filter: blur(10px);
   pointer-events: auto;
+  opacity: 1;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.icon-dock.dock-hidden {
+  transform: translate(-50%, calc(100% + 28px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stage-picker-box {
+  flex-shrink: 0;
+  padding: 10px;
+  border-radius: 16px;
+  border: 2px solid #d1fae5;
+  background: #f0fdfa;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stage-picker-header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stage-picker-title {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #0e6966;
+}
+
+.stage-picker-desc {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.stage-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.stage-chip {
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1.5px solid #bae6fd;
+  background: #ffffff;
+  color: var(--text-main);
+  font-size: 0.74rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.stage-chip.active {
+  border-color: #38c996;
+  background: linear-gradient(135deg, #bbf7d0, #bae6fd);
+  color: #065f46;
 }
 
 .dock-btn {
