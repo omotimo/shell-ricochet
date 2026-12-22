@@ -54,6 +54,8 @@ export function createHud(callbacks) {
     muteBtn: document.getElementById('btn-mute'),
     resetBtn: document.getElementById('btn-reset'),
     toast: document.getElementById('toast-banner'),
+    rotateOverlay: document.getElementById('rotate-overlay'),
+    dismissRotateBtn: document.getElementById('btn-dismiss-rotate'),
   };
 
   // Start closed so the full-screen pond is unobstructed immediately
@@ -101,6 +103,11 @@ export function createHud(callbacks) {
   els.muteBtn.addEventListener('click', () => callbacks.onToggleMute());
   if (els.resetBtn) {
     els.resetBtn.addEventListener('click', () => callbacks.onResetClick());
+  }
+  if (els.dismissRotateBtn && els.rotateOverlay) {
+    els.dismissRotateBtn.addEventListener('click', () => {
+      els.rotateOverlay.classList.add('dismissed');
+    });
   }
 
   function showToast(message) {
@@ -320,5 +327,7 @@ export function createHud(callbacks) {
     update,
     renderShop,
     showToast,
+    isDrawerOpen: () => openTab !== null,
+    closeDrawer: () => setOpenTab(null),
   };
 }

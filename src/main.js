@@ -135,6 +135,9 @@ function bootstrap() {
 
   function handlePointer(ev) {
     audio.unlock();
+    if (hud.isDrawerOpen()) {
+      hud.closeDrawer();
+    }
     const rect = canvas.getBoundingClientRect();
     const x = ((ev.clientX - rect.left) / rect.width) * sim.width;
     const y = ((ev.clientY - rect.top) / rect.height) * sim.height;

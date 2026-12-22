@@ -1,9 +1,42 @@
 const PENTATONIC_HZ = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0];
 
+// Tiny 0.1s silent PCM WAV data URI to switch iOS Safari into Media Playback session
+// so Web Audio synth sounds play even when the hardware silent/manner switch is ON.
+const SILENT_WAV_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 export function createSynthAudio(initialMuted = false) {
   let ctx = null;
+  let masterGain = null;
+  let silentAudioEl = null;
   let muted = Boolean(initialMuted);
   let lastGemAt = 0;
+
+  function primeMobilePlaybackChannel() {
+    if (typeof navigator !== 'undefined' && navigator.audioSession) {
+      try {
+        navigator.audioSession.type = 'playback';
+      } catch {
+        // Ignore if unsupported by browser
+      }
+    }
+    if (typeof document !== 'undefined' && !silentAudioEl) {
+      try {
+        const el = document.createElement('audio');
+        el.src = SILENT_WAV_URI;
+        el.loop = true;
+        el.playsInline = true;
+        el.setAttribute('playsinline', '');
+        el.volume = 0.01;
+        silentAudioEl = el;
+      } catch {
+        silentAudioEl = null;
+      }
+    }
+    if (silentAudioEl && !muted) {
+      silentAudioEl.play().catch(() => {});
+    }
+  }
 
   function ensureContext() {
     if (muted) return null;
@@ -11,6 +44,13 @@ export function createSynthAudio(initialMuted = false) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         ctx = new AudioCtx();
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-16, ctx.currentTime);
+        compressor.ratio.setValueAtTime(6, ctx.currentTime);
+        masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(1.45, ctx.currentTime);
+        masterGain.connect(compressor);
+        compressor.connect(ctx.destination);
       }
     }
     if (ctx && ctx.state === 'suspended') {
@@ -19,9 +59,9 @@ export function createSynthAudio(initialMuted = false) {
     return ctx;
   }
 
-  function playTone(freq, duration, type = 'sine', volume = 0.08, delay = 0, freqEnd = null) {
+  function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0, freqEnd = null) {
     const audio = ensureContext();
-    if (!audio) return;
+    if (!audio || !masterGain) return;
     const now = audio.currentTime + delay;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -31,26 +71,32 @@ export function createSynthAudio(initialMuted = false) {
       osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + duration);
     }
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
-    gain.connect(audio.destination);
+    gain.connect(masterGain);
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
 
   return {
     unlock() {
+      if (muted) return;
+      primeMobilePlaybackChannel();
       ensureContext();
     },
     setMuted(nextMuted) {
       muted = Boolean(nextMuted);
+      if (silentAudioEl) {
+        if (muted) silentAudioEl.pause();
+        else silentAudioEl.play().catch(() => {});
+      }
     },
     isMuted() {
       return muted;
     },
     playPulse() {
-      playTone(220, 0.14, 'sine', 0.09, 0, 460);
+      playTone(230, 0.14, 'sine', 0.13, 0, 480);
     },
     playGem(combo = 1, isGolden = false) {
       const now = performance.now();
@@ -58,34 +104,33 @@ export function createSynthAudio(initialMuted = false) {
       lastGemAt = now;
       const idx = Math.min(PENTATONIC_HZ.length - 1, Math.max(0, (combo - 1) % PENTATONIC_HZ.length));
       const base = PENTATONIC_HZ[idx];
-      playTone(base, isGolden ? 0.22 : 0.11, 'triangle', isGolden ? 0.11 : 0.065);
+      playTone(base, isGolden ? 0.22 : 0.12, 'triangle', isGolden ? 0.16 : 0.1);
       if (isGolden) {
-        playTone(base * 1.5, 0.24, 'sine', 0.08, 0.04);
+        playTone(base * 1.5, 0.24, 'sine', 0.12, 0.04);
       }
     },
     playResonance(chain = 1) {
       const boost = Math.min(6, chain - 1);
       const root = PENTATONIC_HZ[Math.min(PENTATONIC_HZ.length - 1, 2 + boost)];
-      // Woody shell clack + harmonic shimmer
-      playTone(190 + boost * 18, 0.08, 'square', 0.06, 0, 95);
-      playTone(root, 0.24, 'triangle', 0.11, 0.01);
-      playTone(root * 1.25, 0.28, 'sine', 0.09, 0.04);
-      playTone(root * 1.5, 0.32, 'sine', 0.075, 0.08);
+      playTone(190 + boost * 18, 0.08, 'square', 0.09, 0, 95);
+      playTone(root, 0.24, 'triangle', 0.16, 0.01);
+      playTone(root * 1.25, 0.28, 'sine', 0.13, 0.04);
+      playTone(root * 1.5, 0.32, 'sine', 0.11, 0.08);
     },
     playFeverStart() {
       const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
       notes.forEach((n, idx) => {
-        playTone(n, 0.32, 'triangle', 0.11, idx * 0.055);
+        playTone(n, 0.32, 'triangle', 0.15, idx * 0.055);
       });
     },
     playPurchase() {
-      playTone(587.33, 0.12, 'triangle', 0.09, 0);
-      playTone(880.0, 0.18, 'sine', 0.09, 0.055);
+      playTone(587.33, 0.12, 'triangle', 0.13, 0);
+      playTone(880.0, 0.18, 'sine', 0.13, 0.055);
     },
     playMolt() {
       const notes = [392.0, 523.25, 659.25, 783.99, 1046.5, 1567.98];
       notes.forEach((n, idx) => {
-        playTone(n, 0.42, 'sine', 0.11, idx * 0.065);
+        playTone(n, 0.42, 'sine', 0.15, idx * 0.065);
       });
     },
   };
