@@ -352,7 +352,7 @@ function spawnGem(sim) {
     y,
     radius,
     isGolden,
-    valueFactor: isGolden ? 3 : 1,
+    valueFactor: isGolden ? 2.5 : 1,
     pulsePhase: sim.rng() * Math.PI * 2,
     spawnScale: 0.1,
   });
@@ -436,11 +436,11 @@ function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1, allowShock
   const turtleTrainMult = sourceTurtle ? getTurtleValueMultiplier(sim) : 1;
   const hyperMult =
     sourceTurtle && sourceTurtle.hyperTimer > 0
-      ? 1.25 + Math.min(sourceTurtle.hyperChain, 6) * 0.15
+      ? 1.15 + Math.min(sourceTurtle.hyperChain, 4) * 0.1
       : 1;
   const flickMult =
     sourceTurtle && sourceTurtle.flickTimer > 0 ? SLINGSHOT_CONFIG.flickValueMult : 1;
-  const comboMult = 1 + Math.min(sim.combo, 40) * 0.025;
+  const comboMult = 1 + Math.min(sim.combo, 25) * 0.015;
   const feverMult = sim.feverRemaining > 0 ? getFeverMultiplier(sim) : 1;
   const totalValue =
     getGemBaseValue(sim) *
@@ -456,7 +456,7 @@ function collectGem(sim, gemIndex, sourceTurtle, extraMultiplier = 1, allowShock
   const textColor = gem.isGolden ? '#fde047' : sim.feverRemaining > 0 ? '#f9a8d4' : '#a7f3d0';
   addPearls(sim, totalValue, gem.x, gem.y, textColor, gem.isGolden || extraMultiplier > 1.5);
   spawnParticles(sim, gem.x, gem.y, gem.isGolden ? '#fde047' : '#5eead4', gem.isGolden ? 12 : 6, gem.isGolden ? 185 : 120);
-  chargeFever(sim, gem.isGolden ? FEVER_CONFIG.chargePerGem * 2.5 : FEVER_CONFIG.chargePerGem);
+  chargeFever(sim, gem.isGolden ? FEVER_CONFIG.chargePerGem * 2.0 : FEVER_CONFIG.chargePerGem);
 
   pushEvent(sim, 'gem_collect', {
     combo: sim.combo,
@@ -601,7 +601,7 @@ function damageBossLotus(sim, damage, sourceTurtle, hitX, hitY) {
       y: Math.max(28, Math.min(sim.height - 28, by + Math.sin(ang) * dist)),
       radius: 15,
       isGolden: true,
-      valueFactor: 3,
+      valueFactor: 2.5,
       pulsePhase: sim.rng() * Math.PI * 2,
       spawnScale: 0.2,
     });
@@ -632,8 +632,7 @@ function checkAchievements(sim) {
     if (sim.unlockedAchievements.includes(ach.id)) continue;
     if (!checks[ach.id]) continue;
     sim.unlockedAchievements.push(ach.id);
-    const reward = ach.rewardPearls * Math.max(1, 1 + sim.ancientScales * 0.15);
-    addPearls(sim, reward, sim.width * 0.5, sim.height * 0.35, '#fde047', true);
+    const reward = 0;
     pushEvent(sim, 'achievement', {
       id: ach.id,
       title: ach.title,
@@ -1027,7 +1026,7 @@ export function stepSimulation(sim, rawDt) {
   }
 
   const densityLvl = sanitizeNonNegative(sim.upgrades.gemDensity);
-  const spawnInterval = (sim.feverRemaining > 0 ? 0.24 : 0.68) / (1 + densityLvl * 0.14);
+  const spawnInterval = (sim.feverRemaining > 0 ? 0.42 : 0.95) / (1 + densityLvl * 0.1);
   sim.gemSpawnTimer += dt;
   while (sim.gemSpawnTimer >= spawnInterval) {
     sim.gemSpawnTimer -= spawnInterval;

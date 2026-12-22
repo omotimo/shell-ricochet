@@ -66,76 +66,76 @@ export function getGlobalScaleMultiplier(ancientScales) {
 export function getGemBaseValue(state) {
   const gemLvl = sanitizeNonNegative(state.upgrades.gemValue);
   const scaleMult = getGlobalScaleMultiplier(state.ancientScales);
-  return 3 * 1.3 ** gemLvl * scaleMult;
+  return 2 * 1.22 ** gemLvl * scaleMult;
 }
 
 export function getTurtleValueMultiplier(state) {
   const lvl = sanitizeNonNegative(state.turtleUpgrades?.turtleValue);
-  return 1 + lvl * 0.22;
+  return 1 + lvl * 0.15;
 }
 
 export function getTurtleSizeMultiplier(state) {
   const lvl = sanitizeNonNegative(state.turtleUpgrades?.turtleSize);
-  return 1 + lvl * 0.05;
+  return 1 + lvl * 0.04;
 }
 
 export function getHyperDuration(state) {
   const lvl = sanitizeNonNegative(state.turtleUpgrades?.turtleHyper);
-  return 4.0 + lvl * 0.4;
+  return 3.2 + lvl * 0.3;
 }
 
 export function getResonanceRadius(state) {
   const lvl = sanitizeNonNegative(state.upgrades.resonancePower);
-  return 78 + lvl * 8;
+  return 74 + lvl * 7;
 }
 
 export function getResonanceBonusMultiplier(state, chainDepth = 1) {
   const lvl = sanitizeNonNegative(state.upgrades.resonancePower);
-  const perLevel = 1 + lvl * 0.18;
-  const chainBoost = 1 + Math.min(chainDepth, 6) * 0.2;
+  const perLevel = 1 + lvl * 0.12;
+  const chainBoost = 1 + Math.min(chainDepth, 4) * 0.12;
   return perLevel * chainBoost;
 }
 
 export function getFeverDuration(state) {
   const perkLvl = sanitizeNonNegative(state.moltPerks.moltFever);
-  return FEVER_CONFIG.baseDurationSec + perkLvl * 2;
+  return FEVER_CONFIG.baseDurationSec + perkLvl * 1.5;
 }
 
 export function getFeverMultiplier(state) {
   const perkLvl = sanitizeNonNegative(state.moltPerks.moltFever);
-  return FEVER_CONFIG.baseMultiplier + perkLvl * 0.5;
+  return FEVER_CONFIG.baseMultiplier + perkLvl * 0.3;
 }
 
 export function getSpeedMultiplier(state) {
   const perkLvl = sanitizeNonNegative(state.moltPerks.moltSpeed);
   const trainLvl = sanitizeNonNegative(state.turtleUpgrades?.turtleSpeed);
-  return (1 + perkLvl * 0.15) * (1 + trainLvl * 0.08);
+  return (1 + perkLvl * 0.12) * (1 + trainLvl * 0.07);
 }
 
 export function getPulseRadius(state) {
   const lvl = sanitizeNonNegative(state.upgrades.pulseForce);
-  return 125 + lvl * 10;
+  return 120 + lvl * 9;
 }
 
 export function getSlingshotPowerMultiplier(state) {
   const lvl = sanitizeNonNegative(state.upgrades?.pulseForce);
-  return 1 + lvl * 0.14;
+  return 1 + lvl * 0.1;
 }
 
 export function getMaxGems(state) {
   const lvl = sanitizeNonNegative(state.upgrades.gemDensity);
-  return Math.min(18 + lvl * 3, 72);
+  return Math.min(14 + lvl * 2, 54);
 }
 
 export function getGoldenGemChance(state) {
   const lvl = sanitizeNonNegative(state.upgrades.gemDensity);
-  return Math.min(0.06 + lvl * 0.015, 0.35);
+  return Math.min(0.05 + lvl * 0.012, 0.28);
 }
 
 export function getAutoPulseInterval(state) {
   const lvl = sanitizeNonNegative(state.upgrades.autoPulse);
   if (lvl <= 0) return Infinity;
-  return Math.max(0.9, 4.8 - lvl * 0.25);
+  return Math.max(1.2, 5.4 - lvl * 0.28);
 }
 
 export function getPondTier(lifetimePearls) {
@@ -168,14 +168,14 @@ export function estimateIdleRatePerSec(state) {
     turtleScore += count * spec.gemMultiplier * (spec.baseSpeed / 220);
   }
   const autoLvl = sanitizeNonNegative(state.upgrades.autoPulse);
-  const autoFactor = 1 + autoLvl * 0.1;
-  return sanitizeNonNegative(turtleScore * gemBase * 0.55 * autoFactor);
+  const autoFactor = 1 + autoLvl * 0.08;
+  return sanitizeNonNegative(turtleScore * gemBase * 0.45 * autoFactor);
 }
 
 export function calculateOfflineEarnings(state, elapsedSeconds) {
   const clamped = Math.min(Math.max(0, sanitizeNonNegative(elapsedSeconds)), MAX_OFFLINE_SECONDS);
   if (clamped < 15) return { seconds: 0, pearls: 0 };
   const rate = estimateIdleRatePerSec(state);
-  const pearls = Math.floor(rate * clamped * 0.5);
+  const pearls = Math.floor(rate * clamped * 0.45);
   return { seconds: Math.floor(clamped), pearls: sanitizeNonNegative(pearls) };
 }

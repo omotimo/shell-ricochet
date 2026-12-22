@@ -257,7 +257,10 @@ test('2-minute active player pacing stays steady with turtle upgrades and steepe
   }
 
   const scalesAt2Min = calculateMoltReward(sim.runPearls);
-  assert.ok(sim.runPearls > 250, `Expected meaningful progression in 2 min, got ${sim.runPearls}`);
+  assert.ok(
+    sim.runPearls > 150 && sim.runPearls < 1000,
+    `Expected steady progression (150..1000) in 2 min, got ${sim.runPearls}`
+  );
   assert.equal(scalesAt2Min, 0, `Expected 0 Ancient Scales at 2 min, got ${scalesAt2Min}`);
 });
 
