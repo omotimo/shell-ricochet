@@ -1,6 +1,6 @@
 :root {
   --bg-deep: #166670;
-  --cream-bg: rgba(255, 253, 247, 0.88);
+  --cream-bg: rgba(255, 253, 247, 0.94);
   --cream-strong: rgba(255, 253, 248, 0.96);
   --panel-border: rgba(255, 255, 255, 0.85);
   --text-main: #184e57;
@@ -100,7 +100,6 @@ button {
   background: var(--cream-bg);
   border: 2px solid var(--panel-border);
   box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(8px);
 }
 
 .game-title {
@@ -136,7 +135,6 @@ button {
   background: var(--cream-bg);
   border: 2px solid var(--panel-border);
   box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(8px);
 }
 
 .stat-pill.primary {
@@ -194,7 +192,6 @@ button {
   font-weight: 900;
   cursor: pointer;
   box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(8px);
   transition: transform 0.12s ease;
 }
 
@@ -215,7 +212,6 @@ button {
   background: rgba(255, 253, 247, 0.84);
   border: 1.5px solid rgba(255, 255, 255, 0.82);
   box-shadow: 0 4px 12px rgba(10, 56, 66, 0.18);
-  backdrop-filter: blur(6px);
 }
 
 .fever-box.fever-active {
@@ -288,7 +284,6 @@ button {
   font-size: 0.64rem;
   font-weight: 900;
   cursor: pointer;
-  backdrop-filter: blur(6px);
   pointer-events: auto;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
@@ -310,7 +305,6 @@ button {
   background: var(--cream-bg);
   border: 2px solid var(--panel-border);
   box-shadow: 0 8px 24px rgba(10, 56, 66, 0.3);
-  backdrop-filter: blur(10px);
   pointer-events: auto;
   opacity: 1;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
@@ -404,17 +398,8 @@ button {
 .dock-btn.has-affordable:not(.active) {
   border-color: #fbbf24;
   background: #fffbeb;
-  animation: dock-bounce 1.8s ease-in-out infinite;
 }
 
-@keyframes dock-bounce {
-  0%, 100% {
-    box-shadow: 0 0 0 rgba(251, 191, 36, 0);
-  }
-  50% {
-    box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
-  }
-}
 
 .dock-icon {
   width: 17px;
@@ -462,7 +447,6 @@ button {
   padding: 12px;
   gap: 9px;
   box-shadow: 0 16px 40px rgba(10, 56, 66, 0.34);
-  backdrop-filter: blur(12px);
   pointer-events: auto;
 }
 

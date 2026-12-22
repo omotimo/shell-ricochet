@@ -12,6 +12,11 @@ export function createSynthAudio(initialMuted = false) {
   let muted = Boolean(initialMuted);
   let lastGemAt = 0;
   let lastBossHitAt = 0;
+  let lastResonanceAt = 0;
+  let lastBumperAt = 0;
+  let activeVoices = 0;
+  let kickedOnce = false;
+  const MAX_ACTIVE_VOICES = 12;
 
   function primeMobilePlaybackChannel() {
     if (typeof navigator !== 'undefined' && navigator.audioSession) {
@@ -75,8 +80,10 @@ export function createSynthAudio(initialMuted = false) {
   }
 
   function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0, freqEnd = null) {
+    if (activeVoices >= MAX_ACTIVE_VOICES) return;
     const audio = ensureContext();
     if (!audio || !masterGain || audio.state !== 'running') return;
+    activeVoices += 1;
     const now = audio.currentTime + delay;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -90,6 +97,11 @@ export function createSynthAudio(initialMuted = false) {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(masterGain);
+    osc.onended = () => {
+      activeVoices = Math.max(0, activeVoices - 1);
+      osc.disconnect();
+      gain.disconnect();
+    };
     osc.start(now);
     osc.stop(now + duration + 0.02);
   }
@@ -100,8 +112,12 @@ export function createSynthAudio(initialMuted = false) {
       primeMobilePlaybackChannel();
       const audio = ensureContext();
       if (audio && audio.state !== 'running') {
-        audio.resume().then(() => kickWebAudioGraph(audio)).catch(() => {});
-      } else if (audio) {
+        audio.resume().then(() => {
+          kickedOnce = true;
+          kickWebAudioGraph(audio);
+        }).catch(() => {});
+      } else if (audio && !kickedOnce) {
+        kickedOnce = true;
         kickWebAudioGraph(audio);
       }
     },
@@ -123,6 +139,9 @@ export function createSynthAudio(initialMuted = false) {
       playTone(480, 0.1, 'triangle', 0.08, 0.02, 240);
     },
     playBumper() {
+      const now = performance.now();
+      if (now - lastBumperAt < 70) return;
+      lastBumperAt = now;
       playTone(620, 0.09, 'sine', 0.12, 0, 960);
     },
     playSlingshot(power01 = 0.7) {
@@ -132,7 +151,7 @@ export function createSynthAudio(initialMuted = false) {
     },
     playGem(combo = 1, isGolden = false) {
       const now = performance.now();
-      if (now - lastGemAt < 38) return;
+      if (now - lastGemAt < 55) return;
       lastGemAt = now;
       const idx = Math.min(PENTATONIC_HZ.length - 1, Math.max(0, (combo - 1) % PENTATONIC_HZ.length));
       const base = PENTATONIC_HZ[idx];
@@ -142,6 +161,9 @@ export function createSynthAudio(initialMuted = false) {
       }
     },
     playResonance(chain = 1, isPerfect = false) {
+      const now = performance.now();
+      if (!isPerfect && now - lastResonanceAt < 90) return;
+      lastResonanceAt = now;
       const boost = Math.min(6, chain - 1);
       const root = PENTATONIC_HZ[Math.min(PENTATONIC_HZ.length - 1, 2 + boost)];
       if (isPerfect) {

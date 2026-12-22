@@ -48,7 +48,7 @@ function vibrateSafe(ms) {
 
 function bootstrap() {
   const canvas = document.getElementById('pond-canvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false });
   const { state, offline } = loadInitialState();
   const sim = createGameSimulation(state);
   const audio = createSynthAudio(sim.muted);
@@ -147,12 +147,14 @@ function bootstrap() {
   window.setTimeout(() => hud.dismissHint(), 8000);
 
   function resizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const rect = canvas.getBoundingClientRect();
     const vw = Math.max(320, Math.round(rect.width || window.innerWidth));
     const vh = Math.max(260, Math.round(rect.height || window.innerHeight));
     const isPortrait = vh > vw;
     const shortSide = Math.min(vw, vh);
+    // Cap mobile DPR at 1.5 to cut GPU fill-rate by ~44% and prevent overheating
+    const maxDpr = shortSide < 700 ? 1.5 : 2;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     // Portrait-first compact scale so turtles & pearls stay dense and lively without vertical emptiness
     const targetShort = isPortrait ? (shortSide < 700 ? 440 : 620) : (shortSide < 700 ? 600 : 800);
     const scale = Math.max(targetShort / shortSide, 1.0);
@@ -209,8 +211,12 @@ function bootstrap() {
     { passive: true }
   );
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && !sim.muted) {
-      audio.unlock();
+    if (document.visibilityState === 'visible') {
+      if (!sim.muted) audio.unlock();
+      resumeLoop();
+    } else {
+      pauseLoop();
+      saveNow();
     }
   });
   canvas.addEventListener('touchmove', blockDefault, { passive: false });
@@ -328,12 +334,34 @@ function bootstrap() {
 
   let lastFrame = performance.now();
   let uiAccum = 0;
-  let shopAccum = 0;
+  let rafId = 0;
+  const MIN_FRAME_MS = 1000 / 62; // Cap at ~60fps on 120Hz ProMotion screens to prevent heat
 
   hud.update(sim, true);
 
+  function pauseLoop() {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+  }
+
+  function resumeLoop() {
+    if (!rafId && !document.hidden) {
+      lastFrame = performance.now();
+      rafId = window.requestAnimationFrame(frame);
+    }
+  }
+
   function frame(now) {
-    const dt = (now - lastFrame) / 1000;
+    rafId = 0;
+    if (document.hidden) return;
+    const elapsedMs = now - lastFrame;
+    if (elapsedMs < MIN_FRAME_MS) {
+      rafId = window.requestAnimationFrame(frame);
+      return;
+    }
+    const dt = Math.min(0.05, elapsedMs / 1000);
     lastFrame = now;
 
     stepSimulation(sim, dt);
@@ -360,15 +388,15 @@ function bootstrap() {
     renderPond(ctx, sim, aimState);
 
     uiAccum += dt;
-    if (uiAccum >= 0.1) {
+    if (uiAccum >= 0.15) {
       uiAccum = 0;
       hud.update(sim, false);
     }
 
-    window.requestAnimationFrame(frame);
+    rafId = window.requestAnimationFrame(frame);
   }
 
-  window.requestAnimationFrame(frame);
+  resumeLoop();
 }
 
 bootstrap();

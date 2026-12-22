@@ -3,6 +3,7 @@ import { formatNumber } from '../engine/format.js';
 import { getStageObstacles } from '../engine/simulation.js';
 
 const CUTE_FONT = "'Hiragino Maru Gothic ProN', 'YuGothic', ui-rounded, system-ui, sans-serif";
+let bgGradCache = { key: '', ctx: null, grad: null };
 
 export function renderPond(ctx, sim, aimState = null) {
   const { width, height } = sim;
@@ -19,17 +20,21 @@ export function renderPond(ctx, sim, aimState = null) {
     ctx.translate(sx, sy);
   }
 
-  // Dreamy sunlit pond gradient
-  const grad = ctx.createLinearGradient(0, 0, 0, height);
-  if (isFever) {
-    grad.addColorStop(0, '#8d3676');
-    grad.addColorStop(0.55, '#c9537b');
-    grad.addColorStop(1, '#e89543');
-  } else {
-    grad.addColorStop(0, tier.bgTop);
-    grad.addColorStop(1, tier.bgBottom);
+  // Cached dreamy sunlit pond gradient (avoids per-frame gradient allocation)
+  const gradKey = `${height}:${isFever ? 'fever' : tier.id}`;
+  if (bgGradCache.key !== gradKey || bgGradCache.ctx !== ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    if (isFever) {
+      grad.addColorStop(0, '#8d3676');
+      grad.addColorStop(0.55, '#c9537b');
+      grad.addColorStop(1, '#e89543');
+    } else {
+      grad.addColorStop(0, tier.bgTop);
+      grad.addColorStop(1, tier.bgBottom);
+    }
+    bgGradCache = { key: gradKey, ctx, grad };
   }
-  ctx.fillStyle = grad;
+  ctx.fillStyle = bgGradCache.grad;
   ctx.fillRect(0, 0, width, height);
 
   // Soft sunlit water dapples
@@ -231,20 +236,26 @@ export function renderPond(ctx, sim, aimState = null) {
     ctx.restore();
   }
 
-  // Floating pearl numbers
-  for (const ft of sim.floatingTexts) {
-    const alpha = Math.max(0, ft.life / ft.maxLife);
+  // Floating pearl numbers (lightweight shadow offset instead of slow mobile strokeText)
+  if (sim.floatingTexts.length > 0) {
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.font = `900 ${Math.round(17 * ft.scale)}px ${CUTE_FONT}`;
     ctx.textAlign = 'center';
-    ctx.strokeStyle = 'rgba(18, 56, 62, 0.85)';
-    ctx.lineWidth = 4;
-    ctx.lineJoin = 'round';
-    const label = `+${formatNumber(ft.amount)}`;
-    ctx.strokeText(label, ft.x, ft.y);
-    ctx.fillStyle = ft.color;
-    ctx.fillText(label, ft.x, ft.y);
+    let lastFontSize = -1;
+    for (const ft of sim.floatingTexts) {
+      const alpha = Math.max(0, ft.life / ft.maxLife);
+      const fontSize = Math.round(17 * ft.scale);
+      if (fontSize !== lastFontSize) {
+        ctx.font = `900 ${fontSize}px ${CUTE_FONT}`;
+        lastFontSize = fontSize;
+      }
+      const label = `+${formatNumber(ft.amount)}`;
+      ctx.globalAlpha = alpha * 0.72;
+      ctx.fillStyle = '#0f383e';
+      ctx.fillText(label, ft.x + 1.2, ft.y + 1.5);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = ft.color;
+      ctx.fillText(label, ft.x, ft.y);
+    }
     ctx.restore();
   }
 

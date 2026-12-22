@@ -37,12 +37,12 @@ import {
 } from './economy.js';
 import { createInitialPersistentState } from './save.js';
 
-const MAX_RINGS = 32;
-const MAX_ARCS = 24;
-const MAX_SHARDS = 32;
-const MAX_PARTICLES = 120;
-const MAX_FLOATING_TEXTS = 36;
-const MAX_CALLOUTS = 8;
+const MAX_RINGS = 18;
+const MAX_ARCS = 12;
+const MAX_SHARDS = 18;
+const MAX_PARTICLES = 60;
+const MAX_FLOATING_TEXTS = 16;
+const MAX_CALLOUTS = 6;
 const MAX_EVENTS = 64;
 
 function pushRing(sim, ring) {
@@ -1059,6 +1059,7 @@ export function stepSimulation(sim, rawDt) {
   }
 
   const globalSpeedMult = getSpeedMultiplier(sim) * (sim.feverRemaining > 0 ? 1.35 : 1);
+  const stageObstacles = getStageObstacles(sim);
   for (const t of sim.turtles) {
     const spec = getSpeciesById(t.speciesId);
     const baseSpeed = (spec ? spec.baseSpeed : 200) * globalSpeedMult;
@@ -1112,7 +1113,6 @@ export function stepSimulation(sim, rawDt) {
       t.squash = 0.82;
     }
 
-    const stageObstacles = getStageObstacles(sim);
     for (const obs of stageObstacles) {
       const odx = t.x - obs.x;
       const ody = t.y - obs.y;
@@ -1156,7 +1156,7 @@ export function stepSimulation(sim, rawDt) {
 
     if (t.hyperTimer > 0 || sim.feverRemaining > 0) {
       t.trail.push({ x: t.x, y: t.y, life: 0.25 });
-      if (t.trail.length > 10) t.trail.shift();
+      if (t.trail.length > 6) t.trail.shift();
     }
     for (let i = t.trail.length - 1; i >= 0; i -= 1) {
       t.trail[i].life -= dt;
