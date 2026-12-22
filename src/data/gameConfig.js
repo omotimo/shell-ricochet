@@ -236,23 +236,23 @@ export const POND_TIERS = [
 export const FEVER_CONFIG = {
   baseDurationSec: 8,
   baseMultiplier: 2.5,
-  chargePerGem: 1.2,
-  chargePerResonance: 5.5,
-  chargePerPulse: 0.8,
-  chargePerFlick: 2.5,
+  chargePerGem: 0.7,
+  chargePerResonance: 8.0,
+  chargePerPulse: 2.0,
+  chargePerFlick: 7.5,
   decayPerSec: 1.8,
   decayGraceSec: 2.2,
 };
 
 export const SLINGSHOT_CONFIG = {
-  lockRadius: 220,
-  minDrag: 18,
-  maxDrag: 170,
-  speedBoostMin: 1.55,
-  speedBoostMax: 2.55,
-  flickDurationSec: 2.2,
-  flickValueMult: 1.6,
-  perfectResonanceMult: 1.75,
+  lockRadius: 280,
+  minDrag: 14,
+  maxDrag: 165,
+  speedBoostMin: 1.7,
+  speedBoostMax: 2.8,
+  flickDurationSec: 3.0,
+  flickValueMult: 2.8,
+  perfectResonanceMult: 2.6,
 };
 
 export const BOSS_LOTUS_CONFIG = {

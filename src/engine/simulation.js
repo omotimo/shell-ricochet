@@ -213,6 +213,12 @@ export function setSafeMargins(sim, margins = {}) {
   const left = Math.max(20, Math.min(sim.width * 0.2, Math.round(sanitizeNonNegative(margins.left, 28))));
   const right = Math.max(20, Math.min(sim.width * 0.2, Math.round(sanitizeNonNegative(margins.right, 28))));
   sim.safeMargins = { top, bottom, left, right };
+  for (const t of sim.turtles) {
+    const minY = Math.min(sim.height * 0.45, Math.max(t.radius, top - 8));
+    const maxY = Math.max(sim.height * 0.55, Math.min(sim.height - t.radius, sim.height - Math.max(16, bottom - 22)));
+    t.y = Math.max(minY, Math.min(maxY, t.y));
+    resolveObstacleOverlap(sim, t, 4);
+  }
   for (const g of sim.gems) {
     clampEntityToPlayfield(sim, g, g.radius + 8);
     resolveObstacleOverlap(sim, g, 8);
@@ -298,9 +304,13 @@ export function syncTurtlesWithCounts(sim) {
 
 function createTurtleEntity(sim, spec) {
   const radius = spec.radius * getTurtleSizeMultiplier(sim);
-  const margin = radius + 36;
-  const x = margin + sim.rng() * Math.max(10, sim.width - margin * 2);
-  const y = margin + sim.rng() * Math.max(10, sim.height - margin * 2);
+  const m = sim.safeMargins || { top: 120, bottom: 84, left: 28, right: 28 };
+  const minX = Math.min(sim.width * 0.45, m.left + radius + 12);
+  const maxX = Math.max(sim.width * 0.55, sim.width - m.right - radius - 12);
+  const minY = Math.min(sim.height * 0.45, Math.max(radius + 12, m.top + radius));
+  const maxY = Math.max(sim.height * 0.55, sim.height - m.bottom - radius);
+  const x = minX + sim.rng() * Math.max(10, maxX - minX);
+  const y = minY + sim.rng() * Math.max(10, maxY - minY);
   const angle = sim.rng() * Math.PI * 2;
   const speed = spec.baseSpeed * getSpeedMultiplier(sim);
   return {
@@ -527,7 +537,7 @@ function spawnBossLotus(sim) {
     flashTimer: 0,
     squash: 1.3,
   };
-  pushCallout(sim, '黄金の巨大蓮出現！', x, y - r - 24, '#fde047', 1.1);
+  pushCallout(sim, '黄金蓮出現！亀をぶつけて！', x, y - r - 24, '#fde047', 1.05);
   pushEvent(sim, 'boss_spawn', { x, y });
 }
 
@@ -746,26 +756,28 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
   const cy = Math.max(0, Math.min(sim.height, sanitizeNonNegative(y, sim.height * 0.5)));
   const radius = getPulseRadius(sim);
   const pulseLvl = sanitizeNonNegative(sim.upgrades.pulseForce);
-  const boostFactor = 1.48 + pulseLvl * 0.06;
+  const boostFactor = isAuto ? 1.48 + pulseLvl * 0.06 : 1.78 + pulseLvl * 0.08;
 
   pushRing(sim, {
     x: cx,
     y: cy,
-    radius: 8,
-    maxRadius: radius,
+    radius: isAuto ? 8 : radius * 1.15,
+    maxRadius: isAuto ? radius : radius * 1.15,
     color: isAuto ? '#38bdf8' : '#67e8f9',
-    life: 0.4,
-    maxLife: 0.4,
+    life: 0.42,
+    maxLife: 0.42,
     isPulse: true,
+    inward: !isAuto,
   });
 
   if (!isAuto) {
     chargeFever(sim, FEVER_CONFIG.chargePerPulse);
-    spawnParticles(sim, cx, cy, '#67e8f9', 8, 130);
+    spawnParticles(sim, cx, cy, '#67e8f9', 8, 120);
     pushEvent(sim, 'pulse', { x: cx, y: cy });
   }
 
-  const influenceRadius = isAuto ? radius : radius * 1.45;
+  const influenceRadius = isAuto ? radius : radius * 1.7;
+  let pulledCount = 0;
   for (const t of sim.turtles) {
     const dx = cx - t.x;
     const dy = cy - t.y;
@@ -773,21 +785,47 @@ export function triggerLaunchPulse(sim, x, y, isAuto = false) {
     if (dist <= influenceRadius + t.radius) {
       const spec = getSpeciesById(t.speciesId);
       const targetSpeed = (spec ? spec.baseSpeed : 220) * getSpeedMultiplier(sim) * boostFactor;
-      if (!isAuto && dist > 28) {
-        // Vortex pull: draw nearby turtles inward toward the tap point to set up collisions
+      if (!isAuto && dist > 22) {
+        // Strong vortex pull with visible suction tether arc
         const nx = dx / dist;
         const ny = dy / dist;
         t.vx = nx * targetSpeed;
         t.vy = ny * targetSpeed;
+        t.flashTimer = Math.max(t.flashTimer, 0.14);
+        pulledCount += 1;
+        if (pulledCount <= 4) {
+          pushArc(sim, {
+            x1: cx,
+            y1: cy,
+            x2: t.x,
+            y2: t.y,
+            life: 0.24,
+            maxLife: 0.24,
+            color: '#67e8f9',
+          });
+        }
       } else {
         const nx = dist > 1 ? -dx / dist : Math.cos(sim.rng() * Math.PI * 2);
         const ny = dist > 1 ? -dy / dist : Math.sin(sim.rng() * Math.PI * 2);
         t.vx = nx * targetSpeed;
         t.vy = ny * targetSpeed;
       }
-      t.spinVelocity = (sim.rng() > 0.5 ? 1 : -1) * 14;
-      t.squash = 1.25;
-      t.hyperTimer = Math.max(t.hyperTimer, 1.5);
+      t.spinVelocity = (sim.rng() > 0.5 ? 1 : -1) * 16;
+      t.squash = 1.3;
+      t.hyperTimer = Math.max(t.hyperTimer, 1.8);
+    }
+  }
+
+  if (!isAuto) {
+    const gemPullR2 = (radius * 1.55) ** 2;
+    for (const g of sim.gems) {
+      const dx = cx - g.x;
+      const dy = cy - g.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 16 && d2 < gemPullR2) {
+        g.x += dx * 0.26;
+        g.y += dy * 0.26;
+      }
     }
   }
 
@@ -1100,12 +1138,15 @@ export function stepSimulation(sim, rawDt) {
       t.vx = -Math.abs(t.vx);
       bounced = true;
     }
-    if (t.y - t.radius < 0) {
-      t.y = t.radius;
+    const m = sim.safeMargins || { top: 120, bottom: 84, left: 28, right: 28 };
+    const topWall = Math.min(sim.height * 0.35, Math.max(0, m.top - 10));
+    const bottomWall = Math.max(sim.height * 0.65, sim.height - Math.max(0, m.bottom - 24));
+    if (t.y - t.radius < topWall) {
+      t.y = topWall + t.radius;
       t.vy = Math.abs(t.vy);
       bounced = true;
-    } else if (t.y + t.radius > sim.height) {
-      t.y = sim.height - t.radius;
+    } else if (t.y + t.radius > bottomWall) {
+      t.y = bottomWall - t.radius;
       t.vy = -Math.abs(t.vy);
       bounced = true;
     }
@@ -1321,7 +1362,11 @@ export function stepSimulation(sim, rawDt) {
     const r = sim.rings[i];
     r.life -= dt;
     const progress = 1 - Math.max(0, r.life / r.maxLife);
-    r.radius = r.maxRadius * (0.15 + 0.85 * (1 - (1 - progress) ** 3));
+    if (r.inward) {
+      r.radius = Math.max(4, r.maxRadius * (1 - progress) ** 1.4);
+    } else {
+      r.radius = r.maxRadius * (0.15 + 0.85 * (1 - (1 - progress) ** 3));
+    }
     if (r.life <= 0) sim.rings.splice(i, 1);
   }
 

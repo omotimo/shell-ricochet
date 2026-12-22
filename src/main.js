@@ -364,7 +364,9 @@ function bootstrap() {
     const dt = Math.min(0.05, elapsedMs / 1000);
     lastFrame = now;
 
-    stepSimulation(sim, dt);
+    // Gentle bullet-time slow-motion while holding/aiming a turtle so moving turtles are easy to grab & aim
+    const simDt = aimState.turtleId !== null ? dt * 0.22 : dt;
+    stepSimulation(sim, simDt);
 
     const events = drainEvents(sim);
     for (const ev of events) {
