@@ -1,6 +1,6 @@
 const PENTATONIC_HZ = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0];
 
-// Tiny 0.1s silent PCM WAV data URI to switch iOS Safari into Media Playback session
+// Tiny silent PCM WAV data URI to switch iOS Safari into Media Playback session
 // so Web Audio synth sounds play even when the hardware silent/manner switch is ON.
 const SILENT_WAV_URI =
   'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
@@ -28,13 +28,14 @@ export function createSynthAudio(initialMuted = false) {
         el.loop = true;
         el.playsInline = true;
         el.setAttribute('playsinline', '');
+        el.setAttribute('webkit-playsinline', '');
         el.volume = 0.01;
         silentAudioEl = el;
       } catch {
         silentAudioEl = null;
       }
     }
-    if (silentAudioEl && !muted) {
+    if (silentAudioEl && !muted && silentAudioEl.paused) {
       silentAudioEl.play().catch(() => {});
     }
   }
@@ -49,20 +50,33 @@ export function createSynthAudio(initialMuted = false) {
         compressor.threshold.setValueAtTime(-16, ctx.currentTime);
         compressor.ratio.setValueAtTime(6, ctx.currentTime);
         masterGain = ctx.createGain();
-        masterGain.gain.setValueAtTime(1.45, ctx.currentTime);
+        masterGain.gain.setValueAtTime(1.5, ctx.currentTime);
         masterGain.connect(compressor);
         compressor.connect(ctx.destination);
       }
     }
-    if (ctx && ctx.state === 'suspended') {
+    if (ctx && ctx.state !== 'running') {
       ctx.resume().catch(() => {});
     }
     return ctx;
   }
 
+  function kickWebAudioGraph(audio) {
+    if (!audio) return;
+    try {
+      const buffer = audio.createBuffer(1, 1, 22050);
+      const source = audio.createBufferSource();
+      source.buffer = buffer;
+      source.connect(audio.destination);
+      source.start(0);
+    } catch {
+      // Ignore if context is not yet ready
+    }
+  }
+
   function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0, freqEnd = null) {
     const audio = ensureContext();
-    if (!audio || !masterGain) return;
+    if (!audio || !masterGain || audio.state !== 'running') return;
     const now = audio.currentTime + delay;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -84,13 +98,21 @@ export function createSynthAudio(initialMuted = false) {
     unlock() {
       if (muted) return;
       primeMobilePlaybackChannel();
-      ensureContext();
+      const audio = ensureContext();
+      if (audio && audio.state !== 'running') {
+        audio.resume().then(() => kickWebAudioGraph(audio)).catch(() => {});
+      } else if (audio) {
+        kickWebAudioGraph(audio);
+      }
     },
     setMuted(nextMuted) {
       muted = Boolean(nextMuted);
       if (silentAudioEl) {
         if (muted) silentAudioEl.pause();
         else silentAudioEl.play().catch(() => {});
+      }
+      if (!muted) {
+        this.unlock();
       }
     },
     isMuted() {

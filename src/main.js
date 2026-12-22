@@ -140,9 +140,10 @@ function bootstrap() {
     const rect = canvas.getBoundingClientRect();
     const vw = Math.max(320, Math.round(rect.width || window.innerWidth));
     const vh = Math.max(260, Math.round(rect.height || window.innerHeight));
-    // Keep 1:1 square pixels and exact touch-to-canvas alignment across portrait & landscape
+    const isPortrait = vh > vw;
     const shortSide = Math.min(vw, vh);
-    const targetShort = shortSide < 700 ? 640 : 820;
+    // Portrait-first compact scale so turtles & pearls stay dense and lively without vertical emptiness
+    const targetShort = isPortrait ? (shortSide < 700 ? 440 : 620) : (shortSide < 700 ? 600 : 800);
     const scale = Math.max(targetShort / shortSide, 1.0);
     const logicalW = Math.round(vw * scale);
     const logicalH = Math.round(vh * scale);
@@ -162,6 +163,37 @@ function bootstrap() {
     const ro = new ResizeObserver(() => resizeCanvas());
     ro.observe(canvas);
   }
+
+  // Prevent mobile rapid-tap zoom, pinch zoom, long-press copy menu, and text selection
+  const blockDefault = (ev) => ev.preventDefault();
+  document.addEventListener('contextmenu', blockDefault);
+  document.addEventListener('selectstart', blockDefault);
+  document.addEventListener('dblclick', blockDefault, { passive: false });
+  document.addEventListener('gesturestart', blockDefault, { passive: false });
+  document.addEventListener('gesturechange', blockDefault, { passive: false });
+  document.addEventListener('gestureend', blockDefault, { passive: false });
+  document.addEventListener(
+    'touchstart',
+    (ev) => {
+      if (ev.touches.length > 1) ev.preventDefault();
+      if (!sim.muted) audio.unlock();
+    },
+    { passive: false }
+  );
+  document.addEventListener(
+    'touchend',
+    () => {
+      if (!sim.muted) audio.unlock();
+    },
+    { passive: true }
+  );
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !sim.muted) {
+      audio.unlock();
+    }
+  });
+  canvas.addEventListener('touchmove', blockDefault, { passive: false });
+  canvas.addEventListener('touchend', blockDefault, { passive: false });
 
   function toArenaCoords(ev) {
     const rect = canvas.getBoundingClientRect();
