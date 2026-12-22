@@ -251,36 +251,6 @@ button {
   text-align: left;
 }
 
-.tier-progress-mini {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(255, 253, 247, 0.72);
-}
-
-.tier-progress-track {
-  flex: 1;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(24, 78, 87, 0.14);
-  overflow: hidden;
-}
-
-.tier-progress-fill {
-  height: 100%;
-  width: 0%;
-  background: linear-gradient(90deg, #5ee8a7, #ff8cc6);
-  transition: width 0.2s ease;
-}
-
-.tier-progress-label {
-  font-size: 0.6rem;
-  font-weight: 800;
-  color: var(--text-main);
-  white-space: nowrap;
-}
 
 .hint-pill {
   position: absolute;
@@ -803,8 +773,7 @@ button {
     height: 4px;
   }
 
-  .fever-label,
-  .tier-progress-label {
+  .fever-label {
     font-size: 0.58rem;
   }
 

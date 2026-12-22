@@ -11,7 +11,6 @@ import {
   getFeverMultiplier,
   getGlobalScaleMultiplier,
   getMoltPerkCost,
-  getNextPondTier,
   getPondTier,
   getTurtleCost,
   getTurtleUpgradeCost,
@@ -32,8 +31,6 @@ export function createHud(callbacks) {
     scales: document.getElementById('stat-scales'),
     scalesPill: document.getElementById('stat-scales-pill'),
     tierBadge: document.getElementById('tier-badge'),
-    tierProgress: document.getElementById('tier-progress-fill'),
-    tierProgressLabel: document.getElementById('tier-progress-label'),
     feverFill: document.getElementById('fever-fill'),
     feverLabel: document.getElementById('fever-label'),
     feverBox: document.getElementById('fever-box'),
@@ -415,19 +412,8 @@ export function createHud(callbacks) {
     els.scales.textContent = `${formatInteger(sim.ancientScales)}枚`;
 
     const tier = getPondTier(sim.lifetimePearls);
-    const nextTier = getNextPondTier(sim.lifetimePearls);
     els.tierBadge.textContent = tier.name;
     els.tierBadge.style.borderColor = tier.accent;
-
-    if (nextTier) {
-      const span = Math.max(1, nextTier.minLifetimePearls - tier.minLifetimePearls);
-      const pct = Math.min(100, Math.max(0, ((sim.lifetimePearls - tier.minLifetimePearls) / span) * 100));
-      els.tierProgress.style.width = `${pct.toFixed(1)}%`;
-      els.tierProgressLabel.textContent = `次「${nextTier.name}」まで ${formatNumber(Math.max(0, nextTier.minLifetimePearls - sim.lifetimePearls))}`;
-    } else {
-      els.tierProgress.style.width = '100%';
-      els.tierProgressLabel.textContent = '最終進化「銀河の泉」到達！';
-    }
 
     const isFever = sim.feverRemaining > 0;
     els.feverBox.classList.toggle('fever-active', isFever);

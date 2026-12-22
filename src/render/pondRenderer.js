@@ -268,25 +268,6 @@ export function renderPond(ctx, sim, aimState = null) {
     ctx.restore();
   }
 
-  // Cute Kinetic Combo Badge in top-center of pond when combo >= 3
-  if (sim.combo >= 3) {
-    const pulse = 1 + Math.sin(time * 14) * 0.05;
-    const color = sim.combo >= 20 ? '#ff9ed2' : sim.combo >= 10 ? '#ffe566' : '#c4fff2';
-    ctx.save();
-    ctx.translate(width * 0.5, Math.min(82, height * 0.12));
-    ctx.scale(pulse, pulse);
-    ctx.font = `900 22px ${CUTE_FONT}`;
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = 'rgba(18, 52, 60, 0.85)';
-    ctx.lineWidth = 5;
-    ctx.lineJoin = 'round';
-    const label = `${sim.combo} COMBO!`;
-    ctx.strokeText(label, 0, 0);
-    ctx.fillStyle = color;
-    ctx.fillText(label, 0, 0);
-    ctx.restore();
-  }
-
   ctx.restore();
 }
 
