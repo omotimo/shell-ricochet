@@ -28,6 +28,7 @@ export function createHud(callbacks) {
     tabButtons: Array.from(document.querySelectorAll('.tab-btn')),
     muteBtn: document.getElementById('btn-mute'),
     moltBtn: document.getElementById('btn-molt'),
+    resetBtn: document.getElementById('btn-reset'),
     toast: document.getElementById('toast-banner'),
   };
 
@@ -43,6 +44,9 @@ export function createHud(callbacks) {
 
   els.muteBtn.addEventListener('click', () => callbacks.onToggleMute());
   els.moltBtn.addEventListener('click', () => callbacks.onMoltClick());
+  if (els.resetBtn) {
+    els.resetBtn.addEventListener('click', () => callbacks.onResetClick());
+  }
 
   function showToast(message) {
     els.toast.textContent = message;
@@ -121,7 +125,7 @@ export function createHud(callbacks) {
     header.className = 'molt-summary';
     header.innerHTML = `
       <div class="molt-headline">甲羅脱皮（転生）</div>
-      <p class="molt-desc">今回の進行をリセットし、永続倍率（1枚+25%）の<strong>古鱗</strong>を獲得します。</p>
+      <p class="molt-desc">今回の進行をリセットし、永続倍率（1枚+15%）の<strong>古鱗</strong>を獲得します。</p>
       <div class="molt-stats">
         <span>現在の古鱗: <strong>${formatInteger(sim.ancientScales)}枚</strong>（${formatMultiplier(getGlobalScaleMultiplier(sim.ancientScales))}）</span>
         <span>今回獲得見込み: <strong>+${formatInteger(reward)}枚</strong></span>

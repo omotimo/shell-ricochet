@@ -3,12 +3,13 @@
 Last Updated: 2026-12-22
 
 ## Current Phase
-- **Phase 0.1 / Stability & Balance Tuned**: `~/UnityProjects/shell-ricochet` へ移設完了。亀増加時のクラッシュ（衝撃波・共鳴時の宝石配列破壊バグ）を修正し、移動空間を `1440x960`（面積約2.5倍）へ拡大・コスト曲線を再調整済み。
+- **Phase 0.2 / Economy & Prestige Pacing Balanced**: 2分で古鱗29Kに達するインフレ暴走を解消。古鱗を3乗根スケーリングへ変更し、倍率暴走を抑制したうえで「2分→5分→10分」の段階的な成長曲線を自動ベンチマーク検証済み。
 
 ## Completed
 - [x] 新規リポジトリ構成・開発ハーネス移植・MVP 実装
-- [x] 亀増加時のクラッシュ修正（`collectGem` 再帰防止・ID ベース安全削除・エフェクト上限ガード＋高密度ストレステスト追加）
-- [x] 池サイズ拡大（`1440x960`）、亀サイズ適正化、コスト・進化・脱皮ライン引き上げ
+- [x] 亀増加時のクラッシュ修正＋高密度ストレステスト追加
+- [x] 池サイズ拡大（`1440x960`）・亀サイズ適正化
+- [x] 古鱗3乗根スケーリング・コスト再設計・2分間インフレ防止テスト・UI「初期化」ボタン追加
 
 ## Active / Next Priorities (for AGY)
 - [ ] **P1: 演出＆ドーパミン強化** — ボス宝石（黄金の巨大蓮）、実績ポップアップ、コンボ演出強化
@@ -16,5 +17,4 @@ Last Updated: 2026-12-22
 - [ ] **P3: Cloudflare Pages 公開接続** — Cloudflare Pages プロジェクト作成と GitHub Secrets 設定
 
 ## Next Human Action
-1. `cd <repo-root>` で `git push` し、`npm run dev` で修正後の手触りを確認する。
-2. 追加の演出・機能拡張を AGY に依頼する場合は、AGY プロンプトを投入する。
+1. `cd <repo-root>` で `git push` し、ブラウザ右上「初期化」ボタンで旧セーブを消してから新しいバランスでプレイ確認する。

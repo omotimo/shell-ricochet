@@ -48,61 +48,61 @@ export function getMoltPerkCost(perkId, currentLevel) {
 
 export function getGlobalScaleMultiplier(ancientScales) {
   const scales = sanitizeNonNegative(ancientScales);
-  return 1 + scales * 0.25;
+  return 1 + scales * 0.15;
 }
 
 export function getGemBaseValue(state) {
   const gemLvl = sanitizeNonNegative(state.upgrades.gemValue);
   const scaleMult = getGlobalScaleMultiplier(state.ancientScales);
-  return 2 * 1.5 ** gemLvl * scaleMult;
+  return 3 * 1.32 ** gemLvl * scaleMult;
 }
 
 export function getResonanceRadius(state) {
   const lvl = sanitizeNonNegative(state.upgrades.resonancePower);
-  return 78 + lvl * 9;
+  return 78 + lvl * 8;
 }
 
 export function getResonanceBonusMultiplier(state, chainDepth = 1) {
   const lvl = sanitizeNonNegative(state.upgrades.resonancePower);
-  const perLevel = 1 + lvl * 0.35;
-  const chainBoost = 1 + Math.min(chainDepth, 12) * 0.45;
+  const perLevel = 1 + lvl * 0.18;
+  const chainBoost = 1 + Math.min(chainDepth, 6) * 0.2;
   return perLevel * chainBoost;
 }
 
 export function getFeverDuration(state) {
   const perkLvl = sanitizeNonNegative(state.moltPerks.moltFever);
-  return FEVER_CONFIG.baseDurationSec + perkLvl * 3;
+  return FEVER_CONFIG.baseDurationSec + perkLvl * 2;
 }
 
 export function getFeverMultiplier(state) {
   const perkLvl = sanitizeNonNegative(state.moltPerks.moltFever);
-  return FEVER_CONFIG.baseMultiplier + perkLvl;
+  return FEVER_CONFIG.baseMultiplier + perkLvl * 0.5;
 }
 
 export function getSpeedMultiplier(state) {
   const perkLvl = sanitizeNonNegative(state.moltPerks.moltSpeed);
-  return 1 + perkLvl * 0.2;
+  return 1 + perkLvl * 0.15;
 }
 
 export function getPulseRadius(state) {
   const lvl = sanitizeNonNegative(state.upgrades.pulseForce);
-  return 125 + lvl * 12;
+  return 125 + lvl * 10;
 }
 
 export function getMaxGems(state) {
   const lvl = sanitizeNonNegative(state.upgrades.gemDensity);
-  return Math.min(20 + lvl * 3, 80);
+  return Math.min(18 + lvl * 3, 72);
 }
 
 export function getGoldenGemChance(state) {
   const lvl = sanitizeNonNegative(state.upgrades.gemDensity);
-  return Math.min(0.08 + lvl * 0.018, 0.45);
+  return Math.min(0.06 + lvl * 0.015, 0.35);
 }
 
 export function getAutoPulseInterval(state) {
   const lvl = sanitizeNonNegative(state.upgrades.autoPulse);
   if (lvl <= 0) return Infinity;
-  return Math.max(0.65, 4.2 - lvl * 0.24);
+  return Math.max(0.9, 4.8 - lvl * 0.25);
 }
 
 export function getPondTier(lifetimePearls) {
@@ -121,10 +121,14 @@ export function getNextPondTier(lifetimePearls) {
   return POND_TIERS.find((tier) => tier.minLifetimePearls > total) || null;
 }
 
+/**
+ * Cube-root prestige scaling prevents runaway prestige currency explosions.
+ * 250K -> 1, 2M -> 2, 6.75M -> 3, 250M -> 10, 250B -> 100.
+ */
 export function calculateMoltReward(runPearls) {
   const total = sanitizeNonNegative(runPearls);
   if (total < MOLT_THRESHOLD) return 0;
-  return Math.max(1, Math.floor(Math.sqrt(total / MOLT_THRESHOLD)));
+  return Math.max(1, Math.floor(Math.cbrt(total / MOLT_THRESHOLD)));
 }
 
 export function estimateIdleRatePerSec(state) {
@@ -132,17 +136,17 @@ export function estimateIdleRatePerSec(state) {
   let turtleScore = 0;
   for (const spec of TURTLE_SPECIES) {
     const count = sanitizeNonNegative(state.turtleCounts[spec.id]);
-    turtleScore += count * spec.gemMultiplier * (spec.baseSpeed / 200);
+    turtleScore += count * spec.gemMultiplier * (spec.baseSpeed / 220);
   }
   const autoLvl = sanitizeNonNegative(state.upgrades.autoPulse);
-  const autoFactor = 1 + autoLvl * 0.12;
-  return sanitizeNonNegative(turtleScore * gemBase * 0.65 * autoFactor);
+  const autoFactor = 1 + autoLvl * 0.1;
+  return sanitizeNonNegative(turtleScore * gemBase * 0.55 * autoFactor);
 }
 
 export function calculateOfflineEarnings(state, elapsedSeconds) {
   const clamped = Math.min(Math.max(0, sanitizeNonNegative(elapsedSeconds)), MAX_OFFLINE_SECONDS);
   if (clamped < 15) return { seconds: 0, pearls: 0 };
   const rate = estimateIdleRatePerSec(state);
-  const pearls = Math.floor(rate * clamped * 0.6);
+  const pearls = Math.floor(rate * clamped * 0.5);
   return { seconds: Math.floor(clamped), pearls: sanitizeNonNegative(pearls) };
 }

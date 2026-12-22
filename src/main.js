@@ -89,6 +89,11 @@ function bootstrap() {
         hud.update(sim, true);
       }
     },
+    onResetClick() {
+      if (!window.confirm('セーブデータを完全に初期化して最初からやり直しますか？')) return;
+      window.localStorage.removeItem(SAVE_STORAGE_KEY);
+      window.location.reload();
+    },
   });
 
   if (offline.pearls > 0) {

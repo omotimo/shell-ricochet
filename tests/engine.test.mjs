@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ARENA_HEIGHT, ARENA_WIDTH, MOLT_THRESHOLD } from '../src/data/gameConfig.js';
+import { ARENA_HEIGHT, ARENA_WIDTH, MOLT_THRESHOLD, TURTLE_SPECIES, UPGRADES } from '../src/data/gameConfig.js';
 import {
   calculateMoltReward,
   calculateOfflineEarnings,
@@ -33,15 +33,16 @@ test('formatNumber handles boundaries and invalid values safely', () => {
   assert.equal(formatNumber(12_000_000_000), '12B');
 });
 
-test('economy cost scaling and molt threshold behave monotonically', () => {
+test('economy cost scaling and cube-root molt reward behave monotonically', () => {
   assert.ok(ARENA_WIDTH >= 1440 && ARENA_HEIGHT >= 960);
   assert.ok(getTurtleCost('dasher', 1) > getTurtleCost('dasher', 0));
   assert.ok(getUpgradeCost('gemValue', 2) > getUpgradeCost('gemValue', 1));
   assert.equal(calculateMoltReward(MOLT_THRESHOLD - 1), 0);
   assert.equal(calculateMoltReward(MOLT_THRESHOLD), 1);
-  assert.equal(calculateMoltReward(MOLT_THRESHOLD * 9), 3);
+  assert.equal(calculateMoltReward(MOLT_THRESHOLD * 8), 2);
+  assert.equal(calculateMoltReward(MOLT_THRESHOLD * 27), 3);
   assert.equal(getPondTier(0).id, 'garden');
-  assert.equal(getPondTier(20_000_000).id, 'galaxy');
+  assert.equal(getPondTier(35_000_000).id, 'galaxy');
 });
 
 test('save serialization round-trips and recovers from corrupted JSON', () => {
@@ -77,7 +78,6 @@ test('turtle-to-turtle collision triggers Shell Resonance and awards bonus pearl
   assert.equal(buyTurtle(sim, 'dasher'), true);
   assert.equal(sim.turtles.length, 2);
 
-  // Place two turtles colliding head-on
   sim.turtles[0].x = 400;
   sim.turtles[0].y = 300;
   sim.turtles[0].vx = 200;
@@ -109,7 +109,6 @@ test('high-density crusher & splitter stress test never crashes on overlapping s
   for (let i = 0; i < 5; i += 1) buyUpgrade(sim, 'gemDensity');
   buyUpgrade(sim, 'autoPulse');
 
-  // Force tight cluster of turtles and gems to stress-test splice & shockwave re-entrancy
   for (const t of sim.turtles) {
     t.x = 700 + (sim.rng() - 0.5) * 40;
     t.y = 480 + (sim.rng() - 0.5) * 40;
@@ -121,7 +120,7 @@ test('high-density crusher & splitter stress test never crashes on overlapping s
       y: 480 + (sim.rng() - 0.5) * 80,
       radius: 12,
       isGolden: i % 5 === 0,
-      valueFactor: i % 5 === 0 ? 5 : 1,
+      valueFactor: i % 5 === 0 ? 3 : 1,
       pulsePhase: 0,
       spawnScale: 1,
     });
@@ -139,9 +138,37 @@ test('high-density crusher & splitter stress test never crashes on overlapping s
   assert.ok(sim.totalResonances > 0);
 });
 
+test('2-minute active player pacing never snowballs into runaway Ancient Scales', () => {
+  const sim = createGameSimulation(null, createDeterministicRng(2026));
+  const dt = 0.05;
+  const totalTicks = Math.floor(120 / dt); // 120 seconds of active play
+
+  for (let tick = 0; tick < totalTicks; tick += 1) {
+    // Active player clicks near a turtle every 0.8s
+    if (tick % 16 === 0) {
+      const target = sim.turtles[tick % sim.turtles.length];
+      triggerLaunchPulse(sim, target.x, target.y, false);
+    }
+    stepSimulation(sim, dt);
+
+    // Greedily buy affordable turtles and upgrades every second
+    if (tick % 20 === 0) {
+      for (const spec of TURTLE_SPECIES) buyTurtle(sim, spec.id);
+      for (const upg of UPGRADES) buyUpgrade(sim, upg.id);
+    }
+  }
+
+  const scalesAt2Min = calculateMoltReward(sim.runPearls);
+  assert.ok(sim.runPearls > 100, `Expected meaningful progression in 2 min, got ${sim.runPearls}`);
+  assert.ok(
+    scalesAt2Min <= 2,
+    `Expected <= 2 Ancient Scales after 2 min of active play (got ${scalesAt2Min}, runPearls=${Math.floor(sim.runPearls)})`
+  );
+});
+
 test('1000-tick simulation with all species, fever, and molt stays finite and in-bounds', () => {
   const sim = createGameSimulation(null, createDeterministicRng(99));
-  sim.pearls = 10_000_000;
+  sim.pearls = 50_000_000;
   buyTurtle(sim, 'dasher');
   buyTurtle(sim, 'crusher');
   buyTurtle(sim, 'magnet');
@@ -163,8 +190,7 @@ test('1000-tick simulation with all species, fever, and molt stays finite and in
     assert.ok(Number.isFinite(t.y) && t.y >= t.radius && t.y <= sim.height - t.radius);
   }
 
-  // Verify Molt & Molt Perk purchase
-  sim.runPearls = MOLT_THRESHOLD * 9;
+  sim.runPearls = MOLT_THRESHOLD * 27;
   const gained = performMolt(sim);
   assert.equal(gained, 3);
   assert.equal(sim.ancientScales, 3);
