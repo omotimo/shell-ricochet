@@ -5,3 +5,4 @@ dist/
 Temp/
 .env
 .env.local
+.wrangler/

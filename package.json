@@ -1,12 +1,16 @@
 {
   "name": "shell-ricochet",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "type": "module",
-  "description": "SHELL RICOCHET - 2D dopamine-driven turtle ricochet incremental game",
+  "license": "MIT",
+  "homepage": "https://omotimo.github.io/shell-ricochet/",
+  "repository": "https://github.com/omotimo/shell-ricochet",
+  "description": "SHELL RICOCHET - Zero-dependency 2D HTML5 Canvas & Web Audio turtle ricochet incremental game",
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
     "guard": "node scripts/static-guard.mjs",
+    "safety": "node scripts/check-public-safety.mjs --all-tracked",
     "test": "node --test tests/*.test.mjs",
     "build": "node scripts/build.mjs",
     "verify:all": "node scripts/static-guard.mjs && node --test tests/*.test.mjs && node scripts/build.mjs",
